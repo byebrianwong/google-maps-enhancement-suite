@@ -20,7 +20,8 @@ checklist. You can add more types and criteria in Settings.
 - **Add**: search by name or address, "find parks near map center" using
   OpenStreetMap, or tap the map to drop a pin.
 - **Settings**: starting points (Home, Work, ...), defaults, place types,
-  travel-time provider, and the token for the Chrome extension.
+  travel-time provider, the browsers connected to the Chrome extension, and
+  sign-out.
 - **Place type editor** (Settings, then a type): what you rate for that type,
   what a 1 and a 5 mean for each criterion, and how much each one counts in
   the overall score. A criterion can count 0 to 3 times; at 0 it is still
@@ -44,11 +45,36 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. `npm run dev` creates the SQLite database in
-`apps/web/data/app.db`, runs migrations and seeds the two starter types.
+Open http://localhost:3000. `npm run dev` creates a local database in
+`apps/web/data/pglite`, runs migrations and seeds the two starter types.
+
+The local database is [PGlite](https://pglite.dev): real Postgres, running
+inside the app, with no server to install. Only one program can open it at a
+time, so stop `npm run dev` before running `npm run db:studio` on it.
+
+With no Supabase settings, `npm run dev` runs in **local mode**: there is no
+sign-in, and anyone who can reach the dev server can use the app. Settings
+says so under Account. See [Sign-in](#sign-in) to turn it on.
 
 On your phone, open the same URL on your local network (the dev server prints
 it) and use "Add to Home Screen".
+
+### Moving from the old SQLite database
+
+The app used to keep its data in SQLite, in `apps/web/data/app.db`. To copy
+your places into the database the app uses now (local PGlite, or Supabase if
+`DATABASE_URL` is set):
+
+```bash
+npm run db:setup -w @repo/web
+npm run db:copy-from-sqlite -w @repo/web -- --from ./data/app.db
+npm run db:copy-from-sqlite -w @repo/web -- --from ./data/app.db --yes
+```
+
+The first copy command only counts rows. With `--yes` it copies everything in
+one transaction, replacing the starter types. It refuses if the target
+already has places. Travel times aren't copied (they come back on their own),
+and the extension must be connected again. `app.db` is left as it is.
 
 ## Optional: better travel times
 
@@ -74,34 +100,105 @@ place and mode. Settings has a button to clear the cache.
 
 These are shared public servers with fair-use limits. Fine for personal use.
 
+## Sign-in
+
+Sign-in uses [Supabase Auth](https://supabase.com/docs/guides/auth) by email,
+from the same Supabase project as the database. Only the emails in
+`ALLOWED_EMAILS` get in. The Supabase project is shared with other apps, so
+an account there is not enough. Everyone on the list sees the same places.
+
+The sign-in email has a link, and a 6-digit code if the project's "Magic
+Link" email template includes `{{ .Token }}`. The link works only in the
+browser that asked for it. On a phone, the home-screen app is a separate
+browser, so use the code there.
+
+How the app decides who gets in (`src/lib/supabase/config.ts`):
+
+| Supabase settings | Server | Result |
+| --- | --- | --- |
+| set | any | Sign in with an allowed email |
+| not set | `next dev` | Local mode: no sign-in |
+| not set | production | Everyone refused, so a deploy without sign-in is never open |
+
+Every page, server action and API route checks sign-in itself
+(`src/lib/auth.ts`). `src/proxy.ts` keeps the session fresh and sends
+signed-out page loads to `/signin`.
+
+### Trying real sign-in on your Mac
+
+`supabase/config.toml` sets up a local Supabase with only Auth, a test email
+inbox and Postgres, on ports 55320 to 55329 so it can run next to another
+project's local Supabase. It needs Docker.
+
+```bash
+cd apps/web
+supabase start -x realtime,storage-api,imgproxy,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+```
+
+Put the printed values in `apps/web/.env.local`:
+
+```
+NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:55321
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<PUBLISHABLE_KEY>
+ALLOWED_EMAILS=you@example.com
+DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:55322/postgres
+```
+
+Then `npm run dev`. Sign-in emails land in the test inbox at
+http://127.0.0.1:55324, not a real mailbox. `supabase stop` shuts it down.
+
+## The Chrome extension's API
+
+The extension calls `/api/ext/*` with a token, not the sign-in cookies. To
+connect it, click its icon, enter the App URL, and press **Connect**. That
+opens `/connect` in the app, where you sign in and press Connect. The page
+hands a new token to the extension.
+
+Each connected browser has its own token, listed in Settings under Chrome
+extension, where it can be disconnected. Only a hash of each token is stored.
+A token also stops working when its email is taken off `ALLOWED_EMAILS`.
+Settings can also make a token to paste by hand.
+
 ## Deploying
 
-The app runs anywhere Next.js runs. On Vercel, set the project's Root
-Directory to `apps/web`; Vercel installs the whole workspace from the repo
-root. The database is SQLite through libsql, so for a hosted deploy create a
-[Turso](https://turso.tech) database and set:
+On Vercel, set the project's Root Directory to `apps/web`; Vercel installs the
+whole workspace from the repo root. Set the environment variables in
+`.env.example`: `DATABASE_URL` (and ideally `DATABASE_MIGRATION_URL`),
+`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and
+`ALLOWED_EMAILS`.
 
-```
-DATABASE_URL=libsql://your-db.turso.io
-DATABASE_AUTH_TOKEN=...
-```
+`npm run build` runs migrations against the database first
+(`scripts/setup-db.ts`). The first build makes the `park_picker` schema and
+its tables, then adds the starter types if there are none. Every table has
+row-level security turned on with no policies. The app connects as the table
+owner, which RLS doesn't limit. Supabase's public API roles get nothing, even
+if the schema is ever exposed to the Data API.
 
-`npm run build` runs migrations against that database first. There is no
-login: anyone with the URL can edit. Add auth before exposing it publicly.
-The extension's API (`/api/ext/*`) does check a token, shown in Settings.
+In the Supabase dashboard, under Authentication > URL Configuration, add
+`https://<your-app>/auth/callback` to the Redirect URLs. Otherwise the link
+in the sign-in email goes to the project's Site URL, which belongs to
+another app.
 
 ## Layout
 
 ```
 src/db/             schema (Drizzle), client, seed
+src/proxy.ts        keeps the sign-in session fresh, sends signed-out pages to /signin
 src/lib/            time helpers, routing providers, search clients
+src/lib/auth.ts     who is signed in; checks for pages, actions and API routes
+src/lib/supabase/   Supabase client and sign-in settings
 src/lib/actions.ts  server actions (all writes)
+src/lib/auth-actions.ts  send the sign-in email, check the code, sign out
 src/lib/queries.ts  reads
-src/lib/extension.ts  token check for the Chrome extension's API
+src/lib/extension.ts  tokens for the Chrome extension's API
 src/app/            pages and API routes
+src/app/signin/     sign-in page; src/app/auth/callback/ is where the email link lands
+src/app/connect/    where the extension's Connect button lands
 src/app/api/ext/    the API the Chrome extension calls
 src/components/     screens and the shared MapView
-scripts/            db setup, maplibre worker copy
+drizzle/            migrations (Postgres, schema park_picker)
+supabase/           local Supabase for trying sign-in (not used for migrations)
+scripts/            db setup, copy from the old SQLite database, maplibre worker copy
 ```
 
 Scoring, moon ratings and the Google Maps note format live in
@@ -115,6 +212,8 @@ Run these inside `apps/web`, or from the root with `-w @repo/web`.
 | --- | --- |
 | `npm run dev` | Set up DB, start dev server |
 | `npm run build` / `npm start` | Production build and serve |
+| `npm run db:setup` | Run migrations and add the starter types |
 | `npm run db:generate` | Generate a migration after editing `src/db/schema.ts` |
 | `npm run db:studio` | Browse the database |
+| `npm run db:copy-from-sqlite` | Copy places from the old SQLite `app.db` (see above) |
 | `npm run typecheck` / `npm run lint` | Checks |

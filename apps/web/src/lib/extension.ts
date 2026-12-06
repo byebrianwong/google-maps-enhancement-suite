@@ -1,55 +1,77 @@
 import "server-only";
-import { randomBytes, timingSafeEqual } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { createHash, randomBytes } from "node:crypto";
+import { desc, eq } from "drizzle-orm";
 import type { ExtPlace, ExtType } from "@repo/core";
 import { db } from "@/db";
-import { settings } from "@/db/schema";
+import { extensionTokens, type ExtensionToken } from "@/db/schema";
+import { authMode, isAllowedEmail } from "./supabase/config";
 import type { PlaceSummary, TypeWithCriteria } from "./queries";
 
-// The Chrome extension calls /api/ext/* with this token in an
-// "Authorization: Bearer <token>" header. The token is made the first time
-// the Settings page loads, and shown there so you can paste it into the
-// extension. Without it, any web page you visit could send requests to the
-// app while it runs on localhost.
+// The Chrome extension calls /api/ext/* with a token in an
+// "Authorization: Bearer <token>" header. It can't use the sign-in cookies:
+// its requests come from the extension, not from this site.
+//
+// Each token belongs to one connected browser and to the email that made
+// it. A token is made when you press Connect in the extension (see
+// /connect), or by hand in Settings. Only its SHA-256 hash is stored, so a
+// copy of the database can't be used to call the API. A token stops working
+// when it is revoked in Settings, or when its email is taken off
+// ALLOWED_EMAILS.
 
-const KEY = "extensionToken";
+const hash = (token: string) => createHash("sha256").update(token).digest("hex");
 
-export async function getExtensionToken(): Promise<string | null> {
-  const [row] = await db.select().from(settings).where(eq(settings.key, KEY));
-  return row?.value ?? null;
+// Makes a token and returns it. This is the only time it can be read.
+export async function createExtensionToken(email: string, label: string): Promise<string> {
+  const token = randomBytes(32).toString("base64url");
+  await db.insert(extensionTokens).values({ id: crypto.randomUUID(), email, label, tokenHash: hash(token) });
+  return token;
 }
 
-export async function getOrCreateExtensionToken(): Promise<string> {
-  const existing = await getExtensionToken();
-  if (existing) return existing;
-  await db
-    .insert(settings)
-    .values({ key: KEY, value: randomBytes(24).toString("base64url") })
-    .onConflictDoNothing();
-  return (await getExtensionToken())!;
+export type ExtensionTokenInfo = Omit<ExtensionToken, "tokenHash">;
+
+export async function listExtensionTokens(): Promise<ExtensionTokenInfo[]> {
+  return db
+    .select({
+      id: extensionTokens.id,
+      email: extensionTokens.email,
+      label: extensionTokens.label,
+      createdAt: extensionTokens.createdAt,
+      lastUsedAt: extensionTokens.lastUsedAt,
+    })
+    .from(extensionTokens)
+    .orderBy(desc(extensionTokens.createdAt));
 }
 
-export async function regenerateExtensionToken(): Promise<string> {
-  const value = randomBytes(24).toString("base64url");
-  await db
-    .insert(settings)
-    .values({ key: KEY, value })
-    .onConflictDoUpdate({ target: settings.key, set: { value } });
-  return value;
+export async function revokeExtensionToken(id: string): Promise<void> {
+  await db.delete(extensionTokens).where(eq(extensionTokens.id, id));
 }
+
+// Last-used times are saved at most this often, so each request doesn't write.
+const LAST_USED_EVERY_MS = 60 * 60 * 1000;
 
 // Returns an error Response if the request is not allowed, or null if it is.
 export async function checkExtensionAuth(req: Request): Promise<Response | null> {
-  const expected = await getExtensionToken();
-  if (!expected) {
-    return Response.json({ error: "No extension token yet. Open Settings in the web app to create one." }, { status: 401 });
+  const mode = authMode();
+  if (mode === "missing") {
+    return Response.json({ error: "Sign-in is not set up on this server, so the extension can't connect." }, { status: 503 });
   }
   const header = req.headers.get("authorization") ?? "";
   const given = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
-  const a = Buffer.from(given);
-  const b = Buffer.from(expected);
-  if (a.length !== b.length || !timingSafeEqual(a, b)) {
-    return Response.json({ error: "Wrong or missing extension token." }, { status: 401 });
+  const [row] = given
+    ? await db.select().from(extensionTokens).where(eq(extensionTokens.tokenHash, hash(given)))
+    : [];
+  // In local mode tokens are made by the "local" user. Outside it, the
+  // email must still be allowed.
+  const allowed = row && (mode === "local" ? true : isAllowedEmail(row.email));
+  if (!allowed) {
+    return Response.json(
+      { error: "Wrong, revoked or missing token. Click the extension's icon and press Connect again." },
+      { status: 401 },
+    );
+  }
+  const now = Date.now();
+  if (!row.lastUsedAt || now - row.lastUsedAt.getTime() > LAST_USED_EVERY_MS) {
+    await db.update(extensionTokens).set({ lastUsedAt: new Date(now) }).where(eq(extensionTokens.id, row.id));
   }
   return null;
 }

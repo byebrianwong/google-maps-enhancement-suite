@@ -13,6 +13,8 @@ const items = [
 
 export function Nav() {
   const pathname = usePathname();
+  // Nothing to go to before signing in.
+  if (pathname === "/signin") return null;
   return (
     <>
       {/* Desktop top bar */}

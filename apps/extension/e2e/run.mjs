@@ -2,9 +2,14 @@
 //
 // It starts the web app on port 3100 with its own throwaway database (your
 // real data is never touched), loads the built extension into Playwright's
-// Chromium, and checks: settings popup, matching and linking a place,
+// Chromium, and checks: settings popup, connecting from the popup, matching
+// and linking a place,
 // adding a new place, filling a note field, for all types and for one
 // type's Google Maps list, and updating every note in a list at once.
+//
+// The database is PGlite, in memory, served on a local port by
+// pglite-socket so the web app and this test can both reach it. The app runs
+// without Supabase, in "local" sign-in mode (see apps/web/src/lib/supabase/config.ts).
 //
 // Google Maps is used signed out, so there is no real list note to edit.
 // The fill test uses a text box the test adds to the Google Maps page. The
@@ -14,11 +19,14 @@
 // Run with: npm run test:e2e  (from the repo root)
 
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { createClient } from "@libsql/client";
+import { PGlite } from "@electric-sql/pglite";
+import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
+import postgres from "postgres";
 import { chromium } from "playwright-core";
 import { fakeListPage } from "./fake-list.mjs";
 
@@ -30,11 +38,40 @@ const work = path.join(extDir, ".e2e");
 const shots = process.env.E2E_SHOTS ?? path.join(work, "shots");
 const PORT = 3100;
 const APP = `http://localhost:${PORT}`;
-const dbFile = path.join(work, "e2e.db");
+const PG_PORT = 54329;
+const DATABASE_URL = `postgres://postgres:postgres@127.0.0.1:${PG_PORT}/postgres`;
 const TOKEN = "e2e-test-token";
 // NEXT_DIST_DIR gives this server its own build folder, so it can run while
 // `npm run dev` is running (Next.js allows one dev server per build folder).
-const env = { ...process.env, DATABASE_URL: `file:${dbFile}`, NEXT_DIST_DIR: ".next-e2e", NODE_ENV: "development" };
+// The Supabase settings are set empty so a .env.local can't turn sign-in on.
+const env = {
+  ...process.env,
+  DATABASE_URL,
+  DATABASE_MIGRATION_URL: "",
+  NEXT_PUBLIC_SUPABASE_URL: "",
+  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "",
+  NEXT_DIST_DIR: ".next-e2e",
+  NODE_ENV: "development",
+};
+
+// The test's own handle on the database. execute() takes "?" placeholders,
+// like the test used before the app moved to Postgres.
+function connectDb() {
+  const sql = postgres(DATABASE_URL, { max: 1, onnotice: () => {} });
+  // pglite-socket ignores connection-time settings, so set the schema here.
+  // The app always names the schema itself, so this doesn't affect it.
+  const ready = sql`set search_path to park_picker`;
+  return {
+    async execute(query) {
+      await ready;
+      const { sql: text, args = [] } = typeof query === "string" ? { sql: query } : query;
+      let n = 0;
+      const rows = await sql.unsafe(text.replace(/\?/g, () => `$${++n}`), args);
+      return { rows };
+    },
+    end: () => sql.end(),
+  };
+}
 
 // Real Google Maps URLs, copied 2026-10-03.
 const DOLORES =
@@ -134,17 +171,26 @@ async function placeRow(db, where, args) {
 
 let server;
 let ctx;
+let pg;
+let pgServer;
+let db;
 try {
   rmSync(work, { recursive: true, force: true });
   mkdirSync(work, { recursive: true });
   mkdirSync(shots, { recursive: true });
 
   // 1. A fresh database with the seeded types, then test data.
+  pg = await PGlite.create();
+  pgServer = new PGLiteSocketServer({ db: pg, host: "127.0.0.1", port: PG_PORT, maxConnections: 20 });
+  await pgServer.start();
   await run("npm", ["run", "setup"], { cwd: webDir, env });
-  const db = createClient({ url: `file:${dbFile}` });
-  await db.execute({ sql: "insert into settings(key, value) values ('extensionToken', ?)", args: [TOKEN] });
+  db = connectDb();
+  await db.execute({
+    sql: "insert into extension_tokens (id, email, label, token_hash) values ('t-e2e', 'local', 'e2e', ?)",
+    args: [createHash("sha256").update(TOKEN).digest("hex")],
+  });
   await db.execute("update place_types set google_list_name = 'Dog parks' where id = 'dog'");
-  const now = Date.now();
+  const now = new Date();
   const visitAt = Date.UTC(2026, 8, 25, 18, 0);
   await db.execute({
     sql: "insert into places (id, name, lat, lng, source, created_at, updated_at) values ('p-dolores', 'Dolores Park', 37.7596, -122.4269, 'manual', ?, ?)",
@@ -159,7 +205,7 @@ try {
   }
   await db.execute({
     sql: "insert into visits (id, place_id, type_id, visited_at) values ('v1', 'p-dolores', 'dog', ?)",
-    args: [visitAt],
+    args: [new Date(visitAt)],
   });
   const visitLabel = new Date(visitAt).toLocaleDateString("en-US", { month: "short", day: "numeric" });
   const expectedBlock = `🐕 🌕🌕🌕🌕🌗 4.5\n👶 🌕🌕🌕🌑🌑 3.0\n🌙 Park Picker · last visit ${visitLabel}`;
@@ -211,12 +257,37 @@ try {
   const popup = await ctx.newPage();
   await popup.goto(`chrome-extension://${extId}/popup.html`);
   await popup.fill("#appUrl", APP);
+  await popup.click("#pasteToken summary");
   await popup.fill("#token", TOKEN);
   await popup.click("#save");
   await popup.waitForFunction(() => /Connected|Can't|Wrong|No token/.test(document.querySelector("#status")?.textContent ?? ""), null, { timeout: 15_000 });
   const popupStatus = await popup.textContent("#status");
   check("popup connects to the app", popupStatus?.startsWith("Connected. 1 place,") ?? false, popupStatus ?? "");
   await popup.screenshot({ path: path.join(shots, "1-popup.png") });
+
+  // 4b. Connect from the popup: it opens the app's /connect page, and the
+  //     extension takes the new token from there.
+  const settingsPage = await fetch(`${APP}/settings`, { redirect: "manual" });
+  check("pages open without sign-in in local mode", settingsPage.status === 200, `HTTP ${settingsPage.status}`);
+  const [connectTab] = await Promise.all([ctx.waitForEvent("page"), popup.click("#connect")]);
+  await connectTab.waitForLoadState("domcontentloaded");
+  const connectUrl = new URL(connectTab.url());
+  check("Connect opens the app's connect page", connectUrl.pathname === "/connect" && /^[\w-]{16,}$/.test(connectUrl.searchParams.get("state") ?? ""), connectTab.url());
+  await connectTab.getByRole("button", { name: "Connect" }).click({ timeout: 60_000 });
+  await connectTab.getByText("Connected.").waitFor({ timeout: 20_000 });
+  const connected = await popup.evaluate(() => chrome.storage.local.get("config"));
+  check(
+    "the extension saves the token from the connect page",
+    connected.config?.appUrl === APP && typeof connected.config?.token === "string" && connected.config.token.length > 30 && connected.config.token !== TOKEN,
+  );
+  const tokenRows = await db.execute("select label from extension_tokens order by created_at");
+  check("the app keeps a token per connected browser", tokenRows.rows.length === 2 && tokenRows.rows[1].label.startsWith("Connected "), tokenRows.rows.map((r) => r.label).join(", "));
+  await connectTab.screenshot({ path: path.join(shots, "1b-connect.png") });
+  await connectTab.close();
+  await popup.reload();
+  await popup.waitForFunction(() => /Connected|Can't|Wrong|Not connected/.test(document.querySelector("#status")?.textContent ?? ""), null, { timeout: 15_000 });
+  const reconnected = await popup.textContent("#status");
+  check("the popup works with the new token", reconnected?.startsWith("Connected. 1 place,") ?? false, reconnected ?? "");
   await popup.close();
 
   // 5. A place that is saved in the app under a different name.
@@ -444,11 +515,14 @@ try {
   check("test run finished without errors", false, err.message);
 } finally {
   await ctx?.close().catch(() => {});
+  await db?.end().catch(() => {});
   if (server?.pid) {
     try {
       process.kill(-server.pid, "SIGTERM");
     } catch {}
   }
+  await pgServer?.stop().catch(() => {});
+  await pg?.close().catch(() => {});
   // The browser profile is large and only useful during the run.
   rmSync(path.join(work, "profile"), { recursive: true, force: true });
 }

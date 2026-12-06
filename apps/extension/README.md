@@ -29,8 +29,18 @@ app: Settings, then the type.
 1. From the repo root: `npm run build:extension`.
 2. Open `chrome://extensions` and turn on **Developer mode**.
 3. Click **Load unpacked** and choose `apps/extension/dist`.
-4. Click the extension's icon. Paste the **App URL** and **Token** from the
-   web app's Settings page, then press **Save and test**.
+4. Click the extension's icon, enter the web app's address as the **App
+   URL**, and press **Connect**. A tab opens on the web app. Sign in if it
+   asks, then press **Connect** there. The extension takes its token from
+   that page, and the page says "Connected". Open the extension's popup
+   again to see it working.
+
+   If Connect doesn't work, make a token on the web app's Settings page and
+   paste it under **Or paste a token**, then press **Save and test**.
+
+   The extension asks for the `scripting` permission so it can read the
+   token from the web app's connect page. It also needs Chrome's permission
+   to reach any App URL other than localhost; the popup asks for that.
 
 After changing the code, run the build again and press the reload arrow on
 the extension's card in `chrome://extensions`. `npm run dev:extension`
@@ -97,6 +107,10 @@ below it is kept. The panel refuses to fill Google's search box.
   lists**.
 - `src/popup.ts` is the settings page. Addresses other than localhost ask
   for Chrome's permission first.
+- `src/connect.ts` runs the **Connect** button: it opens the web app's
+  `/connect` page with a random `state`, and when you press Connect there,
+  reads the new token from a hidden element on that page. The state must
+  match, so it only takes a token it asked for.
 - Shared logic (URL parsing, matching, the note format) is in
   `packages/core` and has unit tests there.
 

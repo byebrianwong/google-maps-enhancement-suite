@@ -58,6 +58,8 @@ the repository is renamed.
 
 ## Deploying
 
-Deploy `apps/web` (for example on Vercel, with the project's Root
-Directory set to `apps/web`). See `apps/web/README.md` for the database
-settings. Then put the deployed URL in the extension's settings.
+Deploy `apps/web` on Vercel, with the project's Root Directory set to
+`apps/web`. The hosted app uses a Supabase project for its database and
+sign-in, and only lets in the emails you list. See `apps/web/README.md`
+("Sign-in" and "Deploying") for the settings. Then enter the deployed URL in
+the extension's popup and press Connect.

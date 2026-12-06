@@ -1,11 +1,21 @@
+import { loadEnvConfig } from "@next/env";
 import { defineConfig } from "drizzle-kit";
+
+loadEnvConfig(process.cwd());
+
+// Migrations live in ./drizzle and are made with `npm run db:generate`.
+// With DATABASE_URL (or DATABASE_MIGRATION_URL) set, drizzle-kit commands
+// such as `db:studio` talk to that Postgres server. Without it, they open
+// the local PGlite folder, which `npm run dev` must not have open.
+const url = process.env.DATABASE_MIGRATION_URL || process.env.DATABASE_URL;
 
 export default defineConfig({
   schema: "./src/db/schema.ts",
   out: "./drizzle",
-  dialect: "turso",
-  dbCredentials: {
-    url: process.env.DATABASE_URL ?? "file:./data/app.db",
-    authToken: process.env.DATABASE_AUTH_TOKEN,
-  },
+  dialect: "postgresql",
+  schemaFilter: ["park_picker"],
+  migrations: { schema: "park_picker", table: "__drizzle_migrations" },
+  ...(url
+    ? { dbCredentials: { url } }
+    : { driver: "pglite", dbCredentials: { url: process.env.PGLITE_DIR || "./data/pglite" } }),
 });

@@ -9,11 +9,14 @@ import {
   createOrigin,
   createPlaceType,
   deleteOrigin,
-  resetExtensionToken,
+  makeExtensionToken,
+  revokeExtensionToken,
   saveSettings,
   setDefaultOrigin,
   updateOrigin,
 } from "@/lib/actions";
+import { signOut } from "@/lib/auth-actions";
+import type { ExtensionTokenInfo } from "@/lib/extension";
 import type { LatLng } from "@repo/core";
 import { useGeolocation } from "@/lib/hooks";
 import type { Settings, TypeWithCriteria } from "@/lib/queries";
@@ -27,10 +30,11 @@ type Props = {
   settings: Settings;
   types: TypeWithCriteria[];
   providerLabel: string;
-  extensionToken: string;
+  extensionTokens: ExtensionTokenInfo[];
+  signedInAs: string | null; // null when there is no sign-in (local mode)
 };
 
-export function SettingsPanel({ origins, settings, types, providerLabel, extensionToken }: Props) {
+export function SettingsPanel({ origins, settings, types, providerLabel, extensionTokens, signedInAs }: Props) {
   const [pending, startTransition] = useTransition();
   return (
     <div className="p-4 max-w-3xl mx-auto w-full space-y-6">
@@ -61,7 +65,7 @@ export function SettingsPanel({ origins, settings, types, providerLabel, extensi
         <NewTypeForm />
       </section>
 
-      <ExtensionSection token={extensionToken} />
+      <ExtensionSection tokens={extensionTokens} />
 
       <section className="card p-4 space-y-2">
         <h2 className="font-semibold">Travel times</h2>
@@ -70,6 +74,25 @@ export function SettingsPanel({ origins, settings, types, providerLabel, extensi
           Set <code>GOOGLE_MAPS_API_KEY</code> in <code>.env.local</code> (Routes API enabled) for traffic-aware times on all modes. Cached results expire after 7 days.
         </p>
         <button className="btn btn-sm" disabled={pending} onClick={() => startTransition(() => clearTravelCache())}>Clear cached travel times</button>
+      </section>
+
+      <section className="card p-4 space-y-2">
+        <h2 className="font-semibold">Account</h2>
+        {signedInAs ? (
+          <>
+            <p className="text-sm text-ink-2">
+              Signed in as <b>{signedInAs}</b>.
+            </p>
+            <button className="btn btn-sm" disabled={pending} onClick={() => startTransition(() => signOut())}>
+              Sign out
+            </button>
+          </>
+        ) : (
+          <p className="text-sm text-ink-2">
+            Local mode: sign-in is off because Supabase is not set up. Anyone who can reach this dev server can use
+            it. See <code>apps/web/README.md</code> to turn sign-in on.
+          </p>
+        )}
       </section>
     </div>
   );
@@ -308,9 +331,10 @@ function NewTypeForm() {
 
 // ---- Chrome extension ------------------------------------------------------
 
-function ExtensionSection({ token }: { token: string }) {
+function ExtensionSection({ tokens }: { tokens: ExtensionTokenInfo[] }) {
   const [pending, startTransition] = useTransition();
   const [copied, setCopied] = useState<string | null>(null);
+  const [newToken, setNewToken] = useState<string | null>(null);
   // Read on the client only, so the server render and the first client render match.
   const appUrl = useSyncExternalStore(
     () => () => {},
@@ -329,33 +353,73 @@ function ExtensionSection({ token }: { token: string }) {
     <section className="card p-4 space-y-3">
       <h2 className="font-semibold">Chrome extension</h2>
       <p className="text-sm text-ink-2">
-        The Enhancement Suite for Google Maps extension shows these ratings on Google Maps and fills them into
-        the notes on your Google Maps lists. Paste these two values into the extension&apos;s settings.
+        The Enhancement Suite for Google Maps extension shows these ratings on Google Maps and fills them into the
+        notes on your Google Maps lists. To connect it, click its icon, enter this App URL, and press{" "}
+        <b>Connect</b>. It opens this app, where you press Connect once more.
       </p>
-      <div className="grid gap-2">
-        <CopyRow label="App URL" value={appUrl} copied={copied === "url"} onCopy={() => copy("url", appUrl)} />
-        <CopyRow label="Token" value={token} copied={copied === "token"} onCopy={() => copy("token", token)} mono />
+      <CopyRow label="App URL" value={appUrl} copied={copied === "url"} onCopy={() => copy("url", appUrl)} />
+
+      <div>
+        <div className="label">Connected browsers</div>
+        {tokens.length === 0 ? (
+          <p className="text-sm text-ink-3">None yet.</p>
+        ) : (
+          <ul className="divide-y divide-line rounded-lg border border-line" data-testid="extension-tokens">
+            {tokens.map((t) => (
+              <li key={t.id} className="flex items-center gap-2 px-3 py-2 text-sm">
+                <div className="flex-1 min-w-0">
+                  <div className="truncate">{t.label}</div>
+                  <div className="text-xs text-ink-3">
+                    {t.lastUsedAt ? `Last used ${t.lastUsedAt.toLocaleDateString()}` : "Not used yet"}
+                  </div>
+                </div>
+                <button
+                  className="btn btn-sm btn-danger"
+                  disabled={pending}
+                  onClick={() => {
+                    if (confirm(`Disconnect "${t.label}"? That browser's extension stops working until you connect it again.`)) {
+                      startTransition(() => revokeExtensionToken(t.id));
+                    }
+                  }}
+                >
+                  Disconnect
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
+
+      <details className="text-sm text-ink-2">
+        <summary className="cursor-pointer font-medium text-ink">Paste a token instead</summary>
+        <div className="mt-2 space-y-2">
+          <p>
+            If Connect doesn&apos;t work, make a token here and paste it into the extension, under &quot;Or paste a
+            token&quot;. It is shown only once.
+          </p>
+          {newToken ? (
+            <CopyRow label="Token" value={newToken} copied={copied === "token"} onCopy={() => copy("token", newToken)} mono />
+          ) : (
+            <button
+              className="btn btn-sm"
+              disabled={pending}
+              onClick={() => startTransition(async () => setNewToken(await makeExtensionToken()))}
+            >
+              Make a token
+            </button>
+          )}
+        </div>
+      </details>
+
       <details className="text-sm text-ink-2">
         <summary className="cursor-pointer font-medium text-ink">How to install it</summary>
         <ol className="list-decimal pl-5 mt-2 space-y-1">
           <li>In the project folder, run <code>npm run build:extension</code>.</li>
           <li>Open <code>chrome://extensions</code> and turn on Developer mode.</li>
           <li>Click &quot;Load unpacked&quot; and choose <code>apps/extension/dist</code>.</li>
-          <li>Click the extension&apos;s icon, paste the URL and token, and press Save.</li>
+          <li>Click the extension&apos;s icon, enter the App URL, and press Connect.</li>
         </ol>
       </details>
-      <button
-        className="btn btn-sm"
-        disabled={pending}
-        onClick={() => {
-          if (confirm("Make a new token? The extension stops working until you paste the new one.")) {
-            startTransition(() => resetExtensionToken());
-          }
-        }}
-      >
-        Make a new token
-      </button>
     </section>
   );
 }

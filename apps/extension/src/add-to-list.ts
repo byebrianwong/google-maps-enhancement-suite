@@ -32,10 +32,27 @@ export function waitForList(title: string, ms: number): Promise<ListPanel | null
   }, ms);
 }
 
-// Saves the place whose page is opening to the list.
-export async function addOpenPlace(listTitle: string, create: boolean): Promise<{ outcome: AddOutcome; ref: GooglePlaceRef | null }> {
+// Saves the place whose page is opening to the list. The page comes from a
+// search (see placePageUrl in @repo/core), so when the app has the place's
+// feature id, the page must show that id before anything is pressed.
+export async function addOpenPlace(
+  listTitle: string,
+  create: boolean,
+  fid: string | null,
+): Promise<{ outcome: AddOutcome; ref: GooglePlaceRef | null }> {
   const page = await waitForPlacePage(20_000);
-  if (!page) return { outcome: { kind: "problem", reason: "its page didn't open in Google Maps", page: true }, ref: null };
+  if (!page) {
+    return {
+      outcome: { kind: "problem", reason: "searching Google Maps for it didn't open its page (maybe it showed a list of results)", page: true },
+      ref: null,
+    };
+  }
+  if (fid && page.ref.fid !== fid) {
+    return {
+      outcome: { kind: "problem", reason: `searching Google Maps for it opened a different place ("${page.ref.name}"), so it was left alone`, page: true },
+      ref: null,
+    };
+  }
   const result = await saveToList(page.panel, listTitle, create);
   if (typeof result === "object") {
     return { outcome: { kind: "problem", reason: result.problem, page: true, noList: result.noList }, ref: page.ref };

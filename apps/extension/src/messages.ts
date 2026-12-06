@@ -27,8 +27,8 @@ export type ListTurn = { list: SavedList; position: number; count: number };
 export type AddItem = {
   placeId: string; // the place in the app
   name: string;
-  url: string; // opens its page in Google Maps
-  hasFid: boolean; // the app has Google's feature id for it
+  url: string; // a Google Maps search that should open its page
+  fid: string | null; // Google's feature id for it, if the app has it
   googlePlaceId: string | null;
 };
 

@@ -457,7 +457,7 @@ async function openSaveMenu(save: HTMLElement): Promise<HTMLElement | null> {
 // says whether it is checked wins.
 function listOption(menu: HTMLElement, listTitle: string): HTMLElement | null {
   const found = [...menu.querySelectorAll<HTMLElement>(OPTION)].filter(
-    (el) => visible(el) && (sameName(lines(el)[0] ?? "", listTitle) || sameName(labelOf(el), listTitle)),
+    (el) => visible(el) && (sameName(nameLine(el), listTitle) || sameName(labelOf(el), listTitle)),
   );
   return found.find((el) => el.matches(STATE)) ?? found.find((el) => checkedState(el) !== null) ?? found[0] ?? null;
 }
@@ -550,7 +550,7 @@ function describePlacePage(): string[] {
     const options = [...menu.querySelectorAll<HTMLElement>(OPTION)]
       .filter((el) => visible(el) && lines(el).length > 0)
       .slice(0, 12)
-      .map((el) => `${lines(el)[0]} [${el.getAttribute("role") ?? el.tagName.toLowerCase()}, checked: ${checkedState(el)}]`);
+      .map((el) => `${nameLine(el)} [${el.getAttribute("role") ?? el.tagName.toLowerCase()}, checked: ${checkedState(el)}]`);
     out.push(`Open ${menu.getAttribute("role")}: ${options.join(" | ")}`);
   }
   return out;
@@ -588,6 +588,13 @@ function visible(el: Element): el is HTMLElement {
 function labelOf(el: Element): string {
   const label = el.getAttribute("aria-label") || el.getAttribute("placeholder") || el.textContent || "";
   return label.replace(/[^\p{L}\p{N}\s]/gu, "").replace(/\s+/g, " ").trim();
+}
+
+// The first line with a letter or digit in it. In the real Save menu
+// (checked Dec 2026), some entries start with an icon drawn as a font
+// character on its own line, before the list's name.
+function nameLine(el: HTMLElement): string {
+  return lines(el).find((s) => /[\p{L}\p{N}]/u.test(s)) ?? "";
 }
 
 function lines(el: HTMLElement): string[] {

@@ -86,10 +86,19 @@ after the place it is on. At the end the tab goes back to the list, checks
 that the new places show in it, and lists what happened: added, already
 there, and skipped with a reason.
 
-A place is opened by Google's feature id if the app has it (linked in the
-panel), or else by its Places id (set when it was imported with a Google
-match). Places with neither are skipped. A place opened by its Places id
-gets linked to Google's feature id on the way.
+Each place is opened with a Google Maps search, not a direct link. When a
+page is opened straight at a place, Google's Save menu shows only its five
+built-in lists (Favorites, Want to go and so on), not yours. When a search
+lands on one place, the menu shows all of them.
+
+- With a Places id (set when the place was imported with a Google match),
+  the search uses it, so it opens that exact place. The place then gets
+  linked to Google's feature id on the way.
+- With only Google's feature id (linked in the panel), the search is by
+  name. Before pressing anything, the extension checks the page shows the
+  same feature id. If the search opened a different place, or a list of
+  results, that place is skipped with the reason.
+- Places with neither are skipped.
 
 If Google's Save menu doesn't say plainly whether the place is in the list,
 the extension leaves it alone. Pressing a list that is already ticked would
@@ -145,12 +154,16 @@ below it is kept. The panel refuses to fill Google's search box.
   skips places with a reason like "found no Done button", press **Copy page
   details** in the panel. It copies what the extension sees on the page
   (no class names or scripts) to paste into a bug report.
-- Adding places to a list has not been tried on a signed-in Google Maps
-  either. Signed out, Google's Save button goes to the sign-in page, so the
-  menu of lists has never been seen by this code. It was built against a
-  stand-in place page. Try it first on a new list with two or three places.
-  If it skips places with a reason about the Save menu, open one of them,
-  press Save so the menu is open, and press **Copy page details**.
+- Adding places to a list was tried on a signed-in Google Maps in December
+  2026, on a new list with three places: making the list, adding to it,
+  "already there" on a second try, and reading the list back all worked.
+  That test ran the page code (`list-page.ts`) in the tab directly, not the
+  whole extension, so the run from start to end (batches, pauses, **Stop**,
+  going back to the list) has only been tested on stand-in pages. If it
+  skips places with a reason about the Save menu, open one of them, press
+  Save so the menu is open, and press **Copy page details**.
+- A place with a common name and no Places id may be skipped, because a
+  search for its name opens a list of results or a different place.
 - It reads Google's English button labels ("Add note", "Edit note", "Done",
   "Save", "New list").
 - Desktop Chrome only. Chrome on phones does not run extensions. On a
@@ -173,8 +186,9 @@ served at Google Maps addresses: notes in text boxes and behind "Add note"
 buttons, places that load as the list scrolls, linking on the way, a second
 run that changes nothing, and **Update all lists**. Last, it adds missing
 places to a list on stand-in place pages with a Save menu: from the list's
-panel (places opened by cid and by Places id, one already ticked in the
-menu, one with no Google id, a second run that opens nothing), and from the
+panel (places found by name and by Places id, one already ticked in the
+menu, a search that opens a different place, one with no Google id, a
+second run that opens nothing), and from the
 popup for a list that has to be made first. It can run while
 `npm run dev` is running: the test server builds into `apps/web/.next-e2e`.
 If no Chromium is found, run `npx playwright-core install chromium`.

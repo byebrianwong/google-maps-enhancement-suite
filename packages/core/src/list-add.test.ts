@@ -8,20 +8,32 @@ function place(name: string, extra: Partial<ListAddCandidate> = {}): ListAddCand
   return { name, googleFid: null, googleName: null, googlePlaceId: null, ...extra };
 }
 
-test("a feature id opens the place by its cid", () => {
-  assert.equal(placePageUrl(place("Dolores Park", { googleFid: DOLORES_FID })), "https://www.google.com/maps?cid=11968567728930983264");
-});
-
-test("a feature id wins over a Places id", () => {
-  const url = placePageUrl(place("Dolores Park", { googleFid: DOLORES_FID, googlePlaceId: "ChIJabc" }));
-  assert.ok(url?.includes("cid="));
-});
-
-test("a Places id alone uses Google's documented Maps URL", () => {
+test("a feature id alone searches by name", () => {
   assert.equal(
-    placePageUrl(place("Joe's Café & Bar", { googlePlaceId: "ChIJ-x_1" })),
+    placePageUrl(place("Dolores Park", { googleFid: DOLORES_FID })),
+    "https://www.google.com/maps/search/?api=1&query=Dolores%20Park",
+  );
+});
+
+test("the search uses Google's own name when known", () => {
+  assert.equal(
+    placePageUrl(place("Duboce", { googleFid: DOLORES_FID, googleName: "Duboce Park, Scott St" })),
+    "https://www.google.com/maps/search/?api=1&query=Duboce%20Park%2C%20Scott%20St",
+  );
+});
+
+test("a Places id is added to the search", () => {
+  assert.equal(
+    placePageUrl(place("Joe's Café & Bar", { googleFid: DOLORES_FID, googlePlaceId: "ChIJ-x_1" })),
     "https://www.google.com/maps/search/?api=1&query=Joe's%20Caf%C3%A9%20%26%20Bar&query_place_id=ChIJ-x_1",
   );
+});
+
+test("never a direct link to the place", () => {
+  for (const p of [place("A", { googleFid: DOLORES_FID }), place("B", { googlePlaceId: "ChIJx" })]) {
+    const url = placePageUrl(p) ?? "";
+    assert.ok(url.startsWith("https://www.google.com/maps/search/"), url);
+  }
 });
 
 test("no Google id, no address", () => {

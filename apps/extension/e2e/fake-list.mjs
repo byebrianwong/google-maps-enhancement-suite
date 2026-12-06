@@ -146,7 +146,7 @@ showMore();
 </body></html>`;
 }
 
-// A place's own page, opened by "maps?cid=" or a Maps URL with a place id.
+// A place's own page, as a Maps search that finds one place opens it.
 // Like Google, it changes the address to the place's full address with its
 // feature id once it loads. Its Save button opens a menu of your lists,
 // each a menuitemcheckbox, and a "New list" item that asks for a name.

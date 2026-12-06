@@ -87,23 +87,28 @@ const FAKE_LISTS = {
 
 // Stand-in place pages for adding places to a list, opened by cid or by
 // Places id the way the extension opens them.
-const cidOf = (fid) => BigInt(`0x${fid.split(":0x")[1]}`).toString(10);
 const BERNAL_FID = "0x808f7e5000000005:0xbe51";
 const FUNSTON_FID = "0x808f7e6000000006:0xf057";
 const MCLAREN_FID = "0x808f7e7000000007:0x3c1a";
 const CRISSY_FID = "0x808f7e8000000008:0xc415";
+const GLEN_FID = "0x808f7e9000000009:0x91e2"; // the app's Glen Park
+const GLEN_CANYON_FID = "0x808f7ea00000000a:0x91ec"; // what a search for it opens
 const FAKE_PLACES = [
   { name: "Bernal Heights Park", fid: BERNAL_FID, placeId: "ChIJE2eBernal", lat: 37.7432, lng: -122.4145 },
   { name: "Fort Funston", fid: FUNSTON_FID, lat: 37.7136, lng: -122.5025 },
   { name: "McLaren Park", fid: MCLAREN_FID, lat: 37.7183, lng: -122.4196, savedIn: ["Dog parks"] },
   { name: "Crissy Field", fid: CRISSY_FID, lat: 37.8039, lng: -122.4644 },
+  // A search for "Glen Park" opens a different place than the app's.
+  { name: "Glen Canyon Park", search: "Glen Park", fid: GLEN_CANYON_FID, lat: 37.7406, lng: -122.4417 },
 ].map((p) => ({ ...p, url: placeUrl(p.name, p.fid, p.lat, p.lng) }));
 function fakePlaceFor(href) {
   const url = new URL(href);
   if (url.hostname !== "www.google.com" || !url.pathname.startsWith("/maps")) return null;
-  const cid = url.searchParams.get("cid");
+  // The extension opens places with a Maps search (placePageUrl in @repo/core).
+  if (!url.pathname.startsWith("/maps/search/") || url.searchParams.get("api") !== "1") return null;
+  const query = url.searchParams.get("query");
   const placeId = url.searchParams.get("query_place_id");
-  return FAKE_PLACES.find((p) => (cid && cidOf(p.fid) === cid) || (placeId && p.placeId === placeId)) ?? null;
+  return FAKE_PLACES.find((p) => (placeId ? p.placeId === placeId : (p.search ?? p.name) === query)) ?? null;
 }
 
 const results = [];
@@ -472,12 +477,14 @@ try {
   // 13. Add the Dog park places missing from the Dog parks list, from the
   //     list's panel. Dolores, Corona and Alamo are in the list already.
   //     Bernal has only a Places id, Fort Funston and McLaren a feature id
-  //     (McLaren is saved to the list in Google but not shown in it), and
-  //     Stern Grove has no Google id at all.
+  //     (McLaren is saved to the list in Google but not shown in it), a
+  //     search for Glen Park opens a different place, and Stern Grove has
+  //     no Google id at all.
   for (const [id, name, fid, placeId] of [
     ["p-bernal", "Bernal Heights Park", null, "ChIJE2eBernal"],
     ["p-funston", "Fort Funston", FUNSTON_FID, null],
     ["p-mclaren", "McLaren Park", MCLAREN_FID, null],
+    ["p-glen", "Glen Park", GLEN_FID, null],
     ["p-stern", "Stern Grove", null, null],
   ]) {
     await db.execute({
@@ -493,7 +500,7 @@ try {
   await addButton.waitFor({ timeout: 20_000 });
   await page.screenshot({ path: path.join(shots, "11-add-button.png") });
   await addButton.click();
-  await page.waitForURL(/cid=|query_place_id=|\/maps\/place\//, { timeout: 30_000 });
+  await page.waitForURL(/api=1|\/maps\/place\//, { timeout: 30_000 });
   await page.waitForTimeout(1000);
   await page.screenshot({ path: path.join(shots, "12-adding.png") });
   const addSummary = panel.locator(".add-summary");
@@ -508,7 +515,7 @@ try {
   check("adding ends back on the list", page.url() === DOG_LIST_URL, page.url());
   check(
     "the summary counts added, already there and skipped places",
-    /2 added, 4 already there, 1 skipped/.test(addText) && addText.includes("Stern Grove: the app has no Google id"),
+    /2 added, 4 already there, 2 skipped/.test(addText) && addText.includes("Stern Grove: the app has no Google id"),
     addText.replace(/\n/g, " | "),
   );
   check("no place reported missing from the list after adding", !addText.includes("Not showing in the list"), addText.replace(/\n/g, " | "));
@@ -519,6 +526,11 @@ try {
     JSON.stringify(savedToDog),
   );
   check("a place already checked in the Save menu is left alone", (await fakeStore(page, "fakeUnsaves", "0")) === 0);
+  check(
+    "a search that opens a different place saves nothing",
+    addText.includes("Glen Park: searching Google Maps for it opened a different place") && !savedToDog.includes(GLEN_CANYON_FID),
+    addText.replace(/\n/g, " | "),
+  );
   check("the list shows the added places", (await panel.innerText()).includes("Added: Bernal Heights Park, Fort Funston"));
   const bernal = await placeRow(db, "id = 'p-bernal'", []);
   check("a place opened by its Places id gets linked to Google's feature id", bernal?.google_fid === BERNAL_FID, String(bernal?.google_fid));

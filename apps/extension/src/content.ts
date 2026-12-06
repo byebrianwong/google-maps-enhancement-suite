@@ -513,10 +513,10 @@ function main() {
       return;
     }
     setAdding(`Saving to ${turn.listTitle}…`);
-    const { outcome, ref } = await addOpenPlace(turn.listTitle, turn.create);
+    const { outcome, ref } = await addOpenPlace(turn.listTitle, turn.create, turn.item.fid);
     // A place the app knew only by its Places id now has Google's feature
     // id in the address bar: link it, so the list can be matched by id.
-    if (outcome.kind !== "problem" && ref?.fid && !turn.item.hasFid) {
+    if (outcome.kind !== "problem" && ref?.fid && !turn.item.fid) {
       await send({
         type: "link",
         body: {

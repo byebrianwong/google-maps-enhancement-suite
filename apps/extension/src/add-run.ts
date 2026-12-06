@@ -58,7 +58,7 @@ export function planFor(data: ExtPlacesResponse, typeId: string, entries: { name
       placeId: place.id,
       name: place.name,
       url,
-      hasFid: !!place.googleFid,
+      fid: place.googleFid,
       googlePlaceId: place.googlePlaceId,
     })),
     alreadyThere: plan.inList.map((p) => p.name),

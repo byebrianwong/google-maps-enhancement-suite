@@ -22,17 +22,20 @@ export type ListAddCandidate = {
 // An address that opens this place's own page in Google Maps, or null if
 // the app has no Google id for it.
 //
-// A feature id goes first: maps?cid= with its second half opens the place
-// (checked on real Google Maps, December 2026). A Places API id uses
-// Google's documented Maps URL format. The name in it is only a fallback
-// that Google uses if the id doesn't work.
-export function placePageUrl(place: Pick<ListAddCandidate, "name" | "googleFid" | "googlePlaceId">): string | null {
-  const cid = place.googleFid ? fidToCid(place.googleFid) : null;
-  if (cid) return `https://www.google.com/maps?cid=${cid}`;
-  if (place.googlePlaceId) {
-    const query = encodeURIComponent(place.name);
-    return `https://www.google.com/maps/search/?api=1&query=${query}&query_place_id=${encodeURIComponent(place.googlePlaceId)}`;
-  }
+// It is always a search, never a direct link to the place. On real Google
+// Maps (checked December 2026, signed in), a page opened straight at a
+// place (maps?cid=, or a /maps/place/ address) shows a Save menu with only
+// Google's five built-in lists, not the person's own. A search that lands
+// on one place shows all of them.
+//
+// With a Places API id, the search uses Google's documented Maps URL, and
+// the id picks the place. With only a feature id, the search is by name
+// (Google's own name for it when known, which often has the street in
+// it), and the extension checks the feature id on the page before saving.
+export function placePageUrl(place: Pick<ListAddCandidate, "name" | "googleFid" | "googleName" | "googlePlaceId">): string | null {
+  const search = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place.googleName ?? place.name)}`;
+  if (place.googlePlaceId) return `${search}&query_place_id=${encodeURIComponent(place.googlePlaceId)}`;
+  if (place.googleFid && fidToCid(place.googleFid)) return search;
   return null;
 }
 

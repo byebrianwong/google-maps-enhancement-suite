@@ -1,4 +1,5 @@
 import { send } from "./messages";
+import { showAddSection } from "./popup-add";
 
 const appUrl = document.getElementById("appUrl") as HTMLInputElement;
 const token = document.getElementById("token") as HTMLInputElement;
@@ -78,6 +79,7 @@ save.addEventListener("click", async () => {
     const config = await send({ type: "setConfig", config: { appUrl: url, token: token.value } });
     appUrl.value = config.appUrl;
     await test();
+    await showAddSection();
   } finally {
     save.disabled = false;
   }
@@ -92,4 +94,5 @@ save.addEventListener("click", async () => {
   shortcut.textContent = fill?.shortcut || "a shortcut you set at chrome://extensions/shortcuts";
   await showLists();
   if (config.token) await test();
+  if (config.token) await showAddSection();
 })();

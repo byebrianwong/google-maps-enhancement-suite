@@ -18,6 +18,15 @@
       <p id="listsHint" class="muted"></p>
       <ul id="lists"></ul>
       <button id="updateAll" type="button" disabled>Update all lists</button>
+      <section id="addSection" class="add">
+        <h2>Add places to a list</h2>
+        <p class="muted">Saves each place of a type to that type's Google Maps list, from the place's own page.</p>
+        <label>Type <select id="addType"></select></label>
+        <label class="check"><input id="addCreate" type="checkbox" /> Make the list in Google Maps if it doesn't exist</label>
+        <p id="addHint" class="muted"></p>
+        <button id="addPlaces" type="button" disabled>Add missing places</button>
+        <p id="addStatus" class="warn" role="status"></p>
+      </section>
       <details>
         <summary>How to use it</summary>
         <ol>

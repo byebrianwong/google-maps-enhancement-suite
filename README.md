@@ -6,7 +6,7 @@ Personal additions to Google Maps. The Chrome extension is called
 | Folder | What it is |
 | --- | --- |
 | `apps/web` | **Park Picker**, a web app for rating parks and picking one to go to right now. Installs on a phone as a home-screen app. |
-| `apps/extension` | A **Chrome extension** that shows your Park Picker ratings on Google Maps and fills them into the notes on your Google Maps lists as moons. |
+| `apps/extension` | A **Chrome extension** that shows your Park Picker ratings on Google Maps, fills them into the notes on your Google Maps lists as moons, and adds your places to those lists. |
 | `packages/core` | Code both of them use: scoring, moon ratings, the note text, reading Google Maps links, matching places. |
 
 Google Maps has no way for other apps to edit your saved lists. The

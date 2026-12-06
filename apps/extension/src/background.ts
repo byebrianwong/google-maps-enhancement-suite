@@ -1,4 +1,5 @@
 import { sameName, type ExtPlacesResponse } from "@repo/core";
+import { handleAddMessage, onTabClosed } from "./add-run";
 import type { ListSummary } from "./bulk";
 import { DEFAULT_CONFIG, type ApiResult, type Config, type ListTurn, type Request, type SavedList } from "./messages";
 
@@ -78,6 +79,8 @@ async function listDone(tabId: number | undefined, summary: ListSummary) {
 }
 
 async function handle(req: Request, sender: chrome.runtime.MessageSender): Promise<unknown> {
+  const added = await handleAddMessage(req, sender, { getPlaces: () => api("/api/ext/places"), savedLists });
+  if (added !== undefined) return added;
   switch (req.type) {
     case "getConfig":
       return getConfig();
@@ -115,6 +118,7 @@ async function handle(req: Request, sender: chrome.runtime.MessageSender): Promi
       await listDone(sender.tab?.id, req.summary);
       return null;
   }
+  return null;
 }
 
 chrome.runtime.onMessage.addListener((req: Request, sender, sendResponse) => {
@@ -129,7 +133,8 @@ chrome.commands.onCommand.addListener(async (command) => {
   if (tab?.id != null) chrome.tabs.sendMessage(tab.id, { type: "fill-note" }).catch(() => {});
 });
 
-// Closing the tab ends "Update all lists".
+// Closing the tab ends "Update all lists", or adding places to a list.
 chrome.tabs.onRemoved.addListener(async (tabId) => {
   if ((await getRun())?.tabId === tabId) await chrome.storage.session.remove(RUN_KEY);
+  await onTabClosed(tabId);
 });

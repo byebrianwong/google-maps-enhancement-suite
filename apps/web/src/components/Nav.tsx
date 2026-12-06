@@ -4,10 +4,15 @@ import { Compass, MapPin, Plus, Settings } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+// Adding one place and importing a list both sit under "Add".
+function isAdd(p: string) {
+  return p === "/places/new" || p === "/places/import";
+}
+
 const items = [
   { href: "/", label: "Go", icon: Compass, match: (p: string) => p === "/" },
-  { href: "/places", label: "Places", icon: MapPin, match: (p: string) => p.startsWith("/places") && p !== "/places/new" },
-  { href: "/places/new", label: "Add", icon: Plus, match: (p: string) => p === "/places/new" },
+  { href: "/places", label: "Places", icon: MapPin, match: (p: string) => p.startsWith("/places") && !isAdd(p) },
+  { href: "/places/new", label: "Add", icon: Plus, match: isAdd },
   { href: "/settings", label: "Settings", icon: Settings, match: (p: string) => p.startsWith("/settings") },
 ] as const;
 

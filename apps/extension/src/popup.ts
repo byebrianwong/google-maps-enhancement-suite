@@ -3,6 +3,7 @@ import { send } from "./messages";
 const appUrl = document.getElementById("appUrl") as HTMLInputElement;
 const token = document.getElementById("token") as HTMLInputElement;
 const save = document.getElementById("save") as HTMLButtonElement;
+const connect = document.getElementById("connect") as HTMLButtonElement;
 const status = document.getElementById("status") as HTMLParagraphElement;
 const shortcut = document.getElementById("shortcut") as HTMLSpanElement;
 const lists = document.getElementById("lists") as HTMLUListElement;
@@ -61,20 +62,43 @@ async function ensurePermission(url: string): Promise<boolean> {
   return chrome.permissions.request({ origins: [`${origin}/*`] });
 }
 
-save.addEventListener("click", async () => {
+// The App URL field, checked, with permission to reach it. Null (after
+// showing why) if it can't be used.
+async function readAppUrl(): Promise<string | null> {
   let url: string;
   try {
     url = new URL(appUrl.value.trim() || "http://localhost:3000").toString();
   } catch {
     show("That URL doesn't look right.", "warn");
-    return;
+    return null;
   }
+  if (!(await ensurePermission(url))) {
+    show("Chrome needs permission to reach that address.", "warn");
+    return null;
+  }
+  return url;
+}
+
+// Opens the web app's /connect page. The background worker picks up the
+// token from that page (see connect.ts). The popup closes when the tab
+// opens; open it again to see the result.
+connect.addEventListener("click", async () => {
+  connect.disabled = true;
+  try {
+    const url = await readAppUrl();
+    if (!url) return;
+    const res = await send({ type: "connect", appUrl: url });
+    if (!res.ok) show(res.error, "warn");
+  } finally {
+    connect.disabled = false;
+  }
+});
+
+save.addEventListener("click", async () => {
   save.disabled = true;
   try {
-    if (!(await ensurePermission(url))) {
-      show("Chrome needs permission to reach that address.", "warn");
-      return;
-    }
+    const url = await readAppUrl();
+    if (!url) return;
     const config = await send({ type: "setConfig", config: { appUrl: url, token: token.value } });
     appUrl.value = config.appUrl;
     await test();

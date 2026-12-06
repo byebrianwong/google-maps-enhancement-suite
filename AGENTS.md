@@ -15,6 +15,15 @@ This is an npm workspaces monorepo. Run commands from the repo root.
 
 Rules:
 
+- Sign-in: every page calls `requireUser()`, every exported server action
+  calls `requireActionUser()` first, and every API route outside
+  `/api/ext/*` calls `checkApiUser()` (all in `apps/web/src/lib/auth.ts`).
+  `src/proxy.ts` only redirects page loads; it is not the check. The
+  extension's API checks its token with `checkExtensionAuth()`.
+- The database is Postgres: Supabase when `DATABASE_URL` is set, PGlite in
+  `apps/web/data/pglite` otherwise. Tables live in the `park_picker` schema.
+  After changing `apps/web/src/db/schema.ts`, run `npm run db:generate -w
+  @repo/web`.
 - Put logic that both apps need in `packages/core`, with tests next to it
   (`*.test.ts`, run by `npm test`).
 - The web app serves the extension at `/api/ext/*`. The request and

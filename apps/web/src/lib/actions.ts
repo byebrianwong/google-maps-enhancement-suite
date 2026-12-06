@@ -17,6 +17,7 @@ import {
   travelTimes,
   visits,
 } from "@/db/schema";
+import { requireActionUser } from "./auth";
 
 const id = () => crypto.randomUUID();
 
@@ -40,6 +41,7 @@ const placeInput = z.object({
 });
 
 export async function createPlace(raw: z.input<typeof placeInput>) {
+  await requireActionUser();
   const input = placeInput.parse(raw);
   const placeId = id();
   await db.insert(places).values({
@@ -57,6 +59,7 @@ export async function createPlace(raw: z.input<typeof placeInput>) {
 }
 
 export async function createPlaceAndOpen(raw: z.input<typeof placeInput>) {
+  await requireActionUser();
   const { id: placeId } = await createPlace(raw);
   redirect(`/places/${placeId}`);
 }
@@ -65,6 +68,7 @@ export async function updatePlace(
   placeId: string,
   raw: { name?: string; notes?: string | null; address?: string | null; lat?: number; lng?: number },
 ) {
+  await requireActionUser();
   const patch = z
     .object({
       name: z.string().trim().min(1).max(120).optional(),
@@ -83,6 +87,7 @@ export async function updatePlace(
 }
 
 export async function setPlaceTypes(placeId: string, typeIds: string[]) {
+  await requireActionUser();
   const ids = z.array(z.string()).min(1).parse(typeIds);
   await db.delete(placeTypeTags).where(eq(placeTypeTags.placeId, placeId));
   await db.insert(placeTypeTags).values(ids.map((typeId) => ({ placeId, typeId })));
@@ -90,6 +95,7 @@ export async function setPlaceTypes(placeId: string, typeIds: string[]) {
 }
 
 export async function deletePlace(placeId: string) {
+  await requireActionUser();
   await db.delete(places).where(eq(places.id, placeId));
   revalidateAll();
   redirect("/places");
@@ -98,6 +104,7 @@ export async function deletePlace(placeId: string) {
 // ---- Ratings ---------------------------------------------------------------
 
 export async function setRating(placeId: string, criterionId: string, value: number | null) {
+  await requireActionUser();
   if (value == null) {
     await db
       .delete(ratings)
@@ -124,6 +131,7 @@ export async function logVisit(raw: {
   rating?: number | null;
   note?: string | null;
 }) {
+  await requireActionUser();
   const input = z
     .object({
       placeId: z.string(),
@@ -145,6 +153,7 @@ export async function logVisit(raw: {
 }
 
 export async function deleteVisit(visitId: string, placeId: string) {
+  await requireActionUser();
   await db.delete(visits).where(eq(visits.id, visitId));
   revalidateAll(placeId);
 }
@@ -159,6 +168,7 @@ const originInput = z.object({
 });
 
 export async function createOrigin(raw: z.input<typeof originInput>) {
+  await requireActionUser();
   const input = originInput.parse(raw);
   const existing = await db.select({ id: origins.id }).from(origins).limit(1);
   await db.insert(origins).values({ id: id(), ...input, isDefault: existing.length === 0 });
@@ -166,6 +176,7 @@ export async function createOrigin(raw: z.input<typeof originInput>) {
 }
 
 export async function updateOrigin(originId: string, raw: Partial<z.input<typeof originInput>>) {
+  await requireActionUser();
   const patch = originInput.partial().parse(raw);
   await db.update(origins).set(patch).where(eq(origins.id, originId));
   if (patch.lat != null || patch.lng != null) {
@@ -175,12 +186,14 @@ export async function updateOrigin(originId: string, raw: Partial<z.input<typeof
 }
 
 export async function setDefaultOrigin(originId: string) {
+  await requireActionUser();
   await db.update(origins).set({ isDefault: false });
   await db.update(origins).set({ isDefault: true }).where(eq(origins.id, originId));
   revalidateAll();
 }
 
 export async function deleteOrigin(originId: string) {
+  await requireActionUser();
   await db.delete(origins).where(eq(origins.id, originId));
   const rest = await db.select().from(origins).limit(1);
   if (rest.length > 0 && !rest[0].isDefault) {
@@ -196,6 +209,7 @@ export async function saveSettings(raw: {
   defaultBudgetMinutes?: number;
   minStayMinutes?: number;
 }) {
+  await requireActionUser();
   const input = z
     .object({
       defaultMode: z.enum(["drive", "walk", "bike"]).optional(),
@@ -214,6 +228,7 @@ export async function saveSettings(raw: {
 }
 
 export async function clearTravelCache() {
+  await requireActionUser();
   await db.delete(travelTimes);
   revalidateAll();
 }
@@ -228,6 +243,7 @@ const typeFields = z.object({
 
 // Makes the type and opens its editor, where its criteria are added.
 export async function createPlaceType(raw: { name: string; emoji: string; color: string }) {
+  await requireActionUser();
   const input = typeFields.parse(raw);
   const base =
     input.name
@@ -265,6 +281,7 @@ export type TypeInput = z.input<typeof typeInput>;
 
 // Saves everything the type editor shows, in one transaction.
 export async function saveType(typeId: string, raw: TypeInput) {
+  await requireActionUser();
   const input = typeInput.parse(raw);
   const [type] = await db.select({ id: placeTypes.id }).from(placeTypes).where(eq(placeTypes.id, typeId));
   if (!type) throw new Error("This type no longer exists.");
@@ -288,8 +305,8 @@ export async function saveType(typeId: string, raw: TypeInput) {
       })
       .where(eq(placeTypes.id, typeId));
     if (removed.length > 0) {
-      // Ratings would also go by the foreign key, but only where SQLite
-      // enforces foreign keys, so delete them by hand.
+      // The foreign key would delete these ratings too. Deleting them by
+      // hand keeps the order of changes plain.
       await tx.delete(ratings).where(inArray(ratings.criterionId, removed));
       await tx.delete(criteria).where(inArray(criteria.id, removed));
     }
@@ -304,6 +321,7 @@ export async function saveType(typeId: string, raw: TypeInput) {
 }
 
 export async function deletePlaceType(typeId: string) {
+  await requireActionUser();
   await db.delete(placeTypes).where(eq(placeTypes.id, typeId));
   revalidatePath("/", "layout");
   redirect("/settings");
@@ -312,6 +330,7 @@ export async function deletePlaceType(typeId: string) {
 // ---- Google Maps link and the Chrome extension ------------------------------
 
 export async function unlinkGoogle(placeId: string) {
+  await requireActionUser();
   await db
     .update(places)
     .set({ googleFid: null, googleName: null, googlePlaceId: null, updatedAt: new Date() })
@@ -319,8 +338,36 @@ export async function unlinkGoogle(placeId: string) {
   revalidateAll(placeId);
 }
 
-export async function resetExtensionToken() {
-  const { regenerateExtensionToken } = await import("./extension");
-  await regenerateExtensionToken();
+// Makes a token to paste into the extension by hand, for when Connect
+// can't be used. Returned once; only its hash is kept.
+export async function makeExtensionToken(): Promise<string> {
+  const user = await requireActionUser();
+  const { createExtensionToken } = await import("./extension");
+  const token = await createExtensionToken(user.email, `Pasted by hand, ${dateLabel()}`);
   revalidatePath("/settings");
+  return token;
+}
+
+export async function revokeExtensionToken(tokenId: string) {
+  await requireActionUser();
+  const { revokeExtensionToken: revoke } = await import("./extension");
+  await revoke(z.string().parse(tokenId));
+  revalidatePath("/settings");
+}
+
+// Called by the /connect page when you press Connect there. The page puts
+// the token where the extension reads it. `state` is the random value the
+// extension put in the page's address, and is passed back so the extension
+// knows the token is the one it asked for.
+export async function connectExtension(state: string): Promise<{ token: string; state: string }> {
+  const user = await requireActionUser();
+  const s = z.string().regex(/^[A-Za-z0-9-]{16,64}$/).parse(state);
+  const { createExtensionToken } = await import("./extension");
+  const token = await createExtensionToken(user.email, `Connected ${dateLabel()}`);
+  revalidatePath("/settings");
+  return { token, state: s };
+}
+
+function dateLabel() {
+  return new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }

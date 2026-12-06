@@ -1,7 +1,10 @@
 import { NextRequest } from "next/server";
 import { findNearbyParks } from "@/lib/search/overpass";
+import { checkApiUser } from "@/lib/auth";
 
 export async function GET(req: NextRequest) {
+  const denied = await checkApiUser();
+  if (denied) return denied;
   const lat = Number(req.nextUrl.searchParams.get("lat"));
   const lng = Number(req.nextUrl.searchParams.get("lng"));
   const radius = Number(req.nextUrl.searchParams.get("radius") ?? 3000);

@@ -11,6 +11,10 @@
 // note, press "Fill note" (or the keyboard shortcut), then press Done in
 // Google Maps. That way depends only on the field you are typing in.
 //
+// "Add missing places" (add-to-list.ts, add-run.ts) saves each place of a
+// type to that type's Google Maps list, from each place's own page. It
+// starts from the panel on the list, or from the popup.
+//
 // You pick which of your Google Maps lists the note is for. "All types"
 // writes one line per type. One type's list, say "Dog parks", writes that
 // type's score and, if the type is set to, each of its ratings. When a list
@@ -35,10 +39,20 @@ import {
   type GooglePlaceRef,
   type MatchResult,
 } from "@repo/core";
+import { emptyAddSummary, planFor } from "./add-run";
+import { addedButNotShown, addOpenPlace, planFromList, waitForList } from "./add-to-list";
 import { emptySummary, updateListNotes, type ListSummary } from "./bulk";
 import { deepActiveElement, isEditable, isSearchBox, readValue, writeValue } from "./fields";
 import { describePage, findListPanel, looksLikeListUrl, waitFor, type ListPanel } from "./list-page";
-import { DEFAULT_CONFIG, send, type Config, type ListTurn, type TabMessage } from "./messages";
+import {
+  DEFAULT_CONFIG,
+  send,
+  type AddSummary,
+  type AddTurn,
+  type Config,
+  type ListTurn,
+  type TabMessage,
+} from "./messages";
 import { PANEL_CSS } from "./panel-css";
 
 declare global {
@@ -80,6 +94,10 @@ type State = {
   turn: ListTurn | null; // this tab is part of "Update all lists"
   summary: ListSummary | null; // how the last run went
   allSummaries: ListSummary[] | null; // how "Update all lists" went
+  addTurn: AddTurn | null; // this tab is adding places to a list
+  adding: string | null; // what adding places is doing now, while it runs
+  addStop: boolean; // Stop was pressed while adding places
+  addSummary: AddSummary | null; // how adding places went
 };
 
 function main() {
@@ -130,6 +148,10 @@ function main() {
     turn: null,
     summary: null,
     allSummaries: null,
+    addTurn: null,
+    adding: null,
+    addStop: false,
+    addSummary: null,
   };
 
   try {
@@ -306,7 +328,7 @@ function main() {
   // Looks for a list on the page. Google draws it a moment after the
   // address changes, so this runs every second.
   function detectList() {
-    if (state.run) return;
+    if (state.run || state.adding) return;
     const found = findListPanel();
     const missing = !found && looksLikeListUrl(location.href);
     state.listMissingSince = missing ? state.listMissingSince ?? Date.now() : null;
@@ -407,6 +429,112 @@ function main() {
     await send({ type: "listDone", summary });
   }
 
+  // ---- adding places to the list ------------------------------------------
+
+  const listUrlHere = () => (!parseGoogleMapsUrl(location.href) && /\/data=|\/placelists\//.test(location.href) ? location.href : null);
+
+  function setAdding(text: string | null) {
+    state.adding = text;
+    render();
+  }
+
+  // From the panel on a list: read the list, then let the background
+  // worker take the tab from place to place.
+  async function startAddFromList() {
+    const list = findListPanel();
+    const type = list && typeForListTitle(list.title, state.data?.types ?? []);
+    if (!list || !type) {
+      setStatus("Couldn't find the list on the page any more.", "warn");
+      return;
+    }
+    state.addStop = false;
+    state.addSummary = null;
+    state.summary = null;
+    state.status = null;
+    setAdding("Reading which places are in the list…");
+    const res = await send({ type: "getPlaces" });
+    if (!res.ok) {
+      setAdding(null);
+      setStatus(res.error, "warn");
+      return;
+    }
+    state.data = res.data;
+    const plan = await planFromList(list, res.data, type.id, () => state.addStop);
+    if (state.addStop) {
+      setAdding(null);
+      return;
+    }
+    if (plan.queue.length === 0) {
+      state.addSummary = { ...emptyAddSummary(list.title), alreadyThere: plan.alreadyThere, skipped: plan.skipped };
+      setAdding(null);
+      return;
+    }
+    setAdding(`Opening ${plan.queue[0].name}…`);
+    const started = await send({ type: "startAdd", typeId: type.id, create: false, listTitle: list.title, listUrl: listUrlHere(), plan });
+    if (!started.ok) {
+      setAdding(null);
+      setStatus(started.error, "warn");
+    }
+  }
+
+  function stopAdding() {
+    if (state.addStop) return;
+    state.addStop = true;
+    send({ type: "stopAdd" }).catch(() => {});
+    render();
+  }
+
+  // This tab is part of a run: do this page's part.
+  async function runAddTurn(turn: AddTurn) {
+    state.addTurn = turn;
+    if (turn.kind === "read") {
+      setAdding(`Reading which places are in ${turn.listTitle}…`);
+      const res = await send({ type: "getPlaces" });
+      if (!res.ok) {
+        await send({ type: "addPlanFailed", error: res.error });
+        return;
+      }
+      state.data = res.data;
+      const list = await waitForList(turn.listTitle, 30_000);
+      const plan = list ? await planFromList(list, res.data, turn.typeId, () => state.addStop) : null;
+      // No list on the page: open every place, and Google's Save menu tells.
+      await send({ type: "addPlan", plan: plan ?? planFor(res.data, turn.typeId, null) });
+      return;
+    }
+    if (turn.kind === "done") {
+      state.addTurn = null;
+      state.addSummary = turn.summary;
+      if (turn.summary.added.length > 0) {
+        setAdding("Checking the list…");
+        const notShown = await addedButNotShown(turn.summary);
+        state.addSummary = { ...turn.summary, notShown };
+      }
+      setAdding(null);
+      return;
+    }
+    setAdding(`Saving to ${turn.listTitle}…`);
+    const { outcome, ref } = await addOpenPlace(turn.listTitle, turn.create, turn.item.fid);
+    // A place the app knew only by its Places id now has Google's feature
+    // id in the address bar: link it, so the list can be matched by id.
+    if (outcome.kind !== "problem" && ref?.fid && !turn.item.fid) {
+      await send({
+        type: "link",
+        body: {
+          placeId: turn.item.placeId,
+          googleFid: ref.fid,
+          googleName: ref.name,
+          googlePlaceId: ref.placeId ?? turn.item.googlePlaceId,
+        },
+      }).catch(() => {});
+    }
+    if (turn.pauseMs > 0 && !state.addStop) {
+      setAdding(turn.batchPause ? `Pausing ${Math.round(turn.pauseMs / 1000)} s after ${turn.position} places…` : "Next place…");
+      const end = Date.now() + turn.pauseMs;
+      while (Date.now() < end && !state.addStop) await new Promise((r) => setTimeout(r, 200));
+    }
+    await send({ type: "addPlaceDone", outcome });
+  }
+
   async function copyPageDetails() {
     try {
       await navigator.clipboard.writeText(describePage());
@@ -424,8 +552,8 @@ function main() {
 
     const run = state.run;
     const head = el("div", { class: "head" }, [
-      el("span", { class: "brand" }, [run && run.total ? `🌙 Park Picker · ${run.done + 1}/${run.total}` : "🌙 Park Picker"]),
-      state.collapsed || run ? null : iconButton("↻", "Reload ratings from the app", () => load()),
+      el("span", { class: "brand" }, [brandText()]),
+      state.collapsed || run || state.adding ? null : iconButton("↻", "Reload ratings from the app", () => load()),
       iconButton(state.collapsed ? "▾" : "▴", state.collapsed ? "Show" : "Hide", () => {
         state.collapsed = !state.collapsed;
         try {
@@ -439,6 +567,12 @@ function main() {
 
     const body = el("div", { class: "body" });
     panel.append(body);
+
+    if (state.addTurn || state.adding) {
+      renderAdding(body);
+      return;
+    }
+    if (state.addSummary) renderAddSummary(body, state.addSummary);
 
     if (state.turn || run || state.list || state.summary || state.allSummaries) renderList(body);
     if (state.turn || run) return;
@@ -469,6 +603,75 @@ function main() {
     else renderNone(body, match.nearby);
 
     appendStatus(body);
+  }
+
+  function brandText(): string {
+    const run = state.run;
+    if (run && run.total) return `🌙 Park Picker · ${run.done + 1}/${run.total}`;
+    const turn = state.addTurn;
+    if (turn?.kind === "place") return `🌙 Park Picker · ${turn.position}/${turn.count}`;
+    return "🌙 Park Picker";
+  }
+
+  function renderAdding(body: HTMLElement) {
+    const turn = state.addTurn;
+    const box = el("div", { class: "list" });
+    body.append(box);
+    const title = turn && turn.kind !== "done" ? turn.listTitle : state.list?.title ?? "";
+    box.append(el("div", { class: "label" }, ["Adding places"]), el("div", { class: "title" }, [`📋 ${title || "This list"}`]));
+    if (turn?.kind === "place") {
+      box.append(
+        el("div", { class: "bar" }, [el("div", { class: "fill", style: `width: ${(100 * (turn.position - 1)) / turn.count}%` })]),
+        el("div", { class: "muted" }, [`${turn.position} of ${turn.count} · ${turn.item.name}`]),
+      );
+    }
+    if (state.adding) box.append(el("div", { class: "muted" }, [state.adding]));
+    if (turn?.kind !== "done") {
+      const stopButton = button(state.addStop ? "Stopping…" : "Stop", stopAdding, { disabled: state.addStop });
+      stopButton.addEventListener("pointerdown", stopAdding);
+      box.append(
+        el("div", { class: "actions" }, [stopButton]),
+        el("div", { class: "muted" }, ["Keep this tab in front until it's done. It goes from place to place by itself."]),
+      );
+    }
+  }
+
+  function renderAddSummary(body: HTMLElement, s: AddSummary) {
+    const counts = [
+      s.added.length ? `${s.added.length} added` : null,
+      s.alreadyThere.length ? `${s.alreadyThere.length} already there` : null,
+      s.skipped.length ? `${s.skipped.length} skipped` : null,
+    ].filter(Boolean);
+    const headline = s.error ?? (s.stopped ? "Stopped." : counts.length ? "Done." : "No places to add.");
+    const warn = !!s.error || s.skipped.length > 0 || (s.notShown?.length ?? 0) > 0;
+    const section = el("div", { class: "summary add-summary" }, [
+      el("div", { class: `status ${warn ? "warn" : "ok"}` }, [
+        el("b", {}, [`Adding to ${s.list || "the list"}`]),
+        ` · ${headline}${counts.length ? ` ${counts.join(", ")}.` : ""}`,
+      ]),
+    ]);
+    if (s.createdList) section.append(el("div", { class: "muted" }, [`Made the list "${s.list}" in Google Maps.`]));
+    if (s.added.length) section.append(el("div", { class: "muted" }, [`Added: ${s.added.map((a) => a.name).join(", ")}.`]));
+    if (s.notShown?.length) {
+      section.append(
+        el("div", { class: "status warn" }, [
+          `Not showing in the list yet: ${s.notShown.join(", ")}. Reload the list to check, and open them if they're still missing.`,
+        ]),
+      );
+    }
+    if (s.skipped.length) {
+      section.append(el("ul", { class: "skipped" }, s.skipped.map((x) => el("li", {}, [el("b", {}, [x.name]), `: ${x.reason}`]))));
+    }
+    section.append(
+      el("div", { class: "actions" }, [
+        s.error || s.skipped.some((x) => x.page) ? button("Copy page details", copyPageDetails) : null,
+        button("Close", () => {
+          state.addSummary = null;
+          render();
+        }),
+      ]),
+    );
+    body.append(section);
   }
 
   function appendStatus(body: HTMLElement) {
@@ -568,6 +771,17 @@ function main() {
           el("div", { class: "muted" }, [
             "Fills in each place's note and presses Done for you. Places not linked to the app yet are opened once to link them.",
           ]),
+          type ? el("div", { class: "label" }, ["Add places"]) : null,
+          type
+            ? el("div", { class: "actions" }, [
+                button(`Add missing ${type.emoji} ${type.name} places`, startAddFromList, { disabled: !state.data }),
+              ])
+            : null,
+          type
+            ? el("div", { class: "muted" }, [
+                `Saves each of your ${type.name} places that isn't in this list yet, from its own page in Google Maps.`,
+              ])
+            : null,
         );
       }
     }
@@ -708,6 +922,12 @@ function main() {
 
   chrome.runtime.onMessage.addListener((msg: TabMessage) => {
     if (msg.type === "fill-note") fill();
+    if (msg.type === "addDone") {
+      state.addTurn = null;
+      state.adding = null;
+      state.addSummary = msg.summary;
+      render();
+    }
     if (msg.type === "allListsDone") {
       state.turn = null;
       state.summary = null;
@@ -718,18 +938,23 @@ function main() {
   // Google Maps changes the URL without reloading the page. While a list is
   // being updated, places open and close; the panel catches up afterwards.
   setInterval(() => {
-    if (location.href !== state.href && !state.run) onUrlChange();
+    if (location.href !== state.href && !state.run && !state.adding) onUrlChange();
   }, 400);
   setInterval(detectList, 1000);
   // Ratings may have changed in the app while this tab was in the background.
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && (state.ref || state.list) && !state.run) load();
+    if (document.visibilityState === "visible" && (state.ref || state.list) && !state.run && !state.adding) load();
   });
   onUrlChange();
   render();
   send({ type: "tabReady" })
     .then((turn) => {
       if (turn) runTurn(turn);
+    })
+    .catch(() => {});
+  send({ type: "addTabReady" })
+    .then((turn) => {
+      if (turn) runAddTurn(turn);
     })
     .catch(() => {});
 }

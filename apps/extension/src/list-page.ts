@@ -1,5 +1,6 @@
 // Reads and drives a saved list that is open in Google Maps, so the note of
-// every place in it can be updated in one go (see bulk.ts).
+// every place in it can be updated in one go (see bulk.ts). Also saves a
+// place to a list from the place's own page (see add-to-list.ts).
 //
 // Google's page is not a stable interface. Its class names are generated and
 // change without notice, so nothing here uses them. This file goes by what
@@ -20,6 +21,7 @@ import {
   LIKELY_MIN_SIMILARITY,
   mergeNote,
   nameSimilarity,
+  normalizeName,
   parseGoogleMapsUrl,
   sameName,
   type GooglePlaceRef,
@@ -350,6 +352,210 @@ function buttonNear(field: HTMLElement, label: RegExp): HTMLElement | null {
   return null;
 }
 
+// ---- saving a place to a list ------------------------------------------------
+//
+// Adding places to a list happens on each place's own page (see
+// add-to-list.ts). What this part relies on:
+//
+// - the place's panel is role="main" with the place's name as its heading,
+//   and has a button labelled "Save" ("Saved" once it is in a list). This
+//   much was checked on real Google Maps, signed out, in December 2026
+// - pressing it opens a menu or dialog listing your lists, each one showing
+//   whether the place is in it (aria-checked, aria-selected, aria-pressed or
+//   a checkbox), and a "New list" button
+// - pressing a list saves the place to it. Google then marks the list as
+//   checked, shows a message such as "Saved in Dog parks", or relabels the
+//   Save button "Saved"
+// - "New list" asks for a name in a text box, with a Create button
+//
+// The menu part could not be checked: signed out, Save goes to the sign-in
+// page. So it is careful. Pressing a list that is already checked would
+// take the place out of it, so a list is only pressed when the menu says
+// plainly that the place is not in it.
+
+export type SaveOutcome = "added" | "created" | "already there" | { problem: string; noList?: boolean };
+
+const SAVE_LABEL = /^saved?\b/i; // "Save", "Saved", "Saved in Dog parks"
+const NEW_LIST_LABEL = /^new list$/i;
+const CREATE_LABEL = /^(create|save|done)$/i;
+const CLOSE_LABEL = /^(close|done|cancel)$/i;
+const POPUP = '[role="menu"], [role="dialog"], [role="listbox"], [role="alertdialog"]';
+const OPTION =
+  '[role="menuitemcheckbox"], [role="menuitemradio"], [role="menuitem"], [role="checkbox"], [role="radio"], [role="option"], li, label, button, [role="button"]';
+const NAME_BOX = `${TEXT_BOX}, input[type="text"], input:not([type])`;
+const STATE = '[aria-checked], [aria-selected], [aria-pressed], input[type="checkbox"]';
+const MESSAGE = '[role="alert"], [role="status"], [aria-live]';
+
+// The panel of the place that is open, once its page has loaded: the
+// address has Google's id and a panel's heading is the place's name.
+export async function waitForPlacePage(ms: number): Promise<{ ref: GooglePlaceRef; panel: HTMLElement } | null> {
+  return waitFor(() => {
+    const ref = parseGoogleMapsUrl(location.href);
+    if (!ref?.fid) return null;
+    const panel = placePanel(ref.name);
+    return panel ? { ref, panel } : null;
+  }, ms);
+}
+
+function placePanel(name: string): HTMLElement | null {
+  for (const root of document.querySelectorAll<HTMLElement>('[role="main"]')) {
+    if (!visible(root)) continue;
+    const title = panelTitle(root);
+    if (title && (sameName(title, name) || nameSimilarity(title, name) >= LIKELY_MIN_SIMILARITY)) return root;
+  }
+  return null;
+}
+
+function saveButton(panel: HTMLElement): HTMLElement | null {
+  return [...panel.querySelectorAll<HTMLElement>(CLICKABLE)].find((b) => SAVE_LABEL.test(labelOf(b)) && visible(b)) ?? null;
+}
+
+// Saves the open place to the list called `listTitle`. With `create`, a
+// list that doesn't exist yet is made first.
+export async function saveToList(panel: HTMLElement, listTitle: string, create: boolean): Promise<SaveOutcome> {
+  const save = saveButton(panel);
+  if (!save) return { problem: "found no Save button on its page" };
+  const menu = await openSaveMenu(save);
+  if (!menu) return { problem: "pressed Save, but no menu of your lists opened" };
+
+  const option = listOption(menu, listTitle);
+  if (!option) {
+    if (!create) {
+      await closeMenu(menu);
+      return { problem: `the Save menu has no list called "${listTitle}"`, noList: true };
+    }
+    return createList(panel, menu, listTitle);
+  }
+  const state = checkedState(option);
+  if (state === null) {
+    await closeMenu(menu);
+    return { problem: "couldn't tell from the Save menu whether it's in the list already, so left it alone" };
+  }
+  if (state) {
+    await closeMenu(menu);
+    return "already there";
+  }
+  const before = labelOf(save);
+  press(option);
+  const saved = await waitFor(() => savedSign(panel, menu, listTitle, before), 5000);
+  await closeMenu(menu);
+  return saved ? "added" : { problem: "pressed the list in the Save menu, but saw no sign that it saved. Check the place." };
+}
+
+async function openSaveMenu(save: HTMLElement): Promise<HTMLElement | null> {
+  const before = new Set(document.querySelectorAll(POPUP));
+  press(save);
+  return waitFor(() => {
+    const popups = [...document.querySelectorAll<HTMLElement>(POPUP)].filter((el) => visible(el));
+    // A new menu, or one that was already on the page and now shows lists.
+    return popups.find((el) => !before.has(el)) ?? popups.find((el) => el.querySelector(STATE)) ?? null;
+  }, 4000);
+}
+
+// The menu entry for the list: its first line is the list's name. Of
+// several matches (a list item and the checkbox inside it), the one that
+// says whether it is checked wins.
+function listOption(menu: HTMLElement, listTitle: string): HTMLElement | null {
+  const found = [...menu.querySelectorAll<HTMLElement>(OPTION)].filter(
+    (el) => visible(el) && (sameName(nameLine(el), listTitle) || sameName(labelOf(el), listTitle)),
+  );
+  return found.find((el) => el.matches(STATE)) ?? found.find((el) => checkedState(el) !== null) ?? found[0] ?? null;
+}
+
+// true or false if the entry says whether the place is in that list, null
+// if it doesn't say.
+function checkedState(option: HTMLElement): boolean | null {
+  for (const el of [option, ...option.querySelectorAll<HTMLElement>(STATE)]) {
+    if (el instanceof HTMLInputElement && el.type === "checkbox") return el.checked;
+    for (const attr of ["aria-checked", "aria-selected", "aria-pressed"]) {
+      const value = el.getAttribute(attr);
+      if (value === "true") return true;
+      if (value === "false") return false;
+    }
+  }
+  return null;
+}
+
+// Signs that the place is now saved to the list.
+function savedSign(panel: HTMLElement, menu: HTMLElement, listTitle: string, saveLabelBefore: string): boolean {
+  if (menu.isConnected && visible(menu)) {
+    const option = listOption(menu, listTitle);
+    if (option && checkedState(option) === true) return true;
+  }
+  const want = normalizeName(listTitle);
+  for (const el of document.querySelectorAll<HTMLElement>(MESSAGE)) {
+    const text = el.innerText ?? "";
+    if (/\bsaved\b/i.test(text) && normalizeName(text).includes(want)) return true;
+  }
+  const save = saveButton(panel);
+  return !!save && /^save$/i.test(saveLabelBefore) && /^saved\b/i.test(labelOf(save));
+}
+
+async function createList(panel: HTMLElement, menu: HTMLElement, listTitle: string): Promise<SaveOutcome> {
+  const newList = [...menu.querySelectorAll<HTMLElement>(OPTION)].find((el) => visible(el) && NEW_LIST_LABEL.test(labelOf(el)));
+  if (!newList) {
+    await closeMenu(menu);
+    return { problem: `the Save menu has no list called "${listTitle}", and no New list button to make one` };
+  }
+  press(newList);
+  const box = await waitFor(() => {
+    for (const el of document.querySelectorAll<HTMLElement>(NAME_BOX)) {
+      if (isSearchBox(el) || !el.checkVisibility() || panel.contains(el)) continue;
+      if (el.closest(POPUP) || deepActiveElement() === el) return el;
+    }
+    return null;
+  }, 4000);
+  if (!box) return { problem: "pressed New list, but no box for the list's name opened" };
+  writeValue(box, listTitle);
+  const createButton = await waitFor(() => buttonNear(box, CREATE_LABEL), 2000);
+  if (!createButton) return { problem: "typed the new list's name, but found no Create button" };
+  press(createButton);
+
+  // Google may save the place to the new list straight away. If it
+  // doesn't, open the menu again and press the new list.
+  const dialog = box.closest<HTMLElement>(POPUP) ?? menu;
+  if (await waitFor(() => savedSign(panel, dialog, listTitle, "Save"), 4000)) {
+    await closeMenu(dialog);
+    return "created";
+  }
+  await closeMenu(dialog);
+  const again = await saveToList(panel, listTitle, false);
+  if (again === "added" || again === "already there") return "created";
+  if (typeof again === "object" && again.noList) return { problem: `pressed Create, but the list "${listTitle}" didn't appear in the Save menu` };
+  return again;
+}
+
+async function closeMenu(menu: HTMLElement) {
+  if (!menu.isConnected || !visible(menu)) return;
+  const close = [...menu.querySelectorAll<HTMLElement>(CLICKABLE)].find((b) => CLOSE_LABEL.test(labelOf(b)) && visible(b));
+  if (close) press(close);
+  else {
+    const target = deepActiveElement() ?? menu;
+    for (const type of ["keydown", "keyup"]) {
+      target.dispatchEvent(new KeyboardEvent(type, { key: "Escape", code: "Escape", keyCode: 27, bubbles: true, composed: true }));
+    }
+  }
+  await waitFor(() => !menu.isConnected || !visible(menu), 1500);
+}
+
+// What saveToList sees on a place's page, for describePage().
+function describePlacePage(): string[] {
+  const ref = parseGoogleMapsUrl(location.href);
+  if (!ref) return [];
+  const panel = placePanel(ref.name);
+  const save = panel && saveButton(panel);
+  const out = [`Place: "${ref.name}", id ${ref.fid ?? "none"}, panel ${panel ? "found" : "not found"}, Save button: ${save ? `"${labelOf(save)}"` : "none"}`];
+  for (const menu of document.querySelectorAll<HTMLElement>(POPUP)) {
+    if (!visible(menu)) continue;
+    const options = [...menu.querySelectorAll<HTMLElement>(OPTION)]
+      .filter((el) => visible(el) && lines(el).length > 0)
+      .slice(0, 12)
+      .map((el) => `${nameLine(el)} [${el.getAttribute("role") ?? el.tagName.toLowerCase()}, checked: ${checkedState(el)}]`);
+    out.push(`Open ${menu.getAttribute("role")}: ${options.join(" | ")}`);
+  }
+  return out;
+}
+
 // ---- page helpers ----------------------------------------------------------
 
 // A click as the page sees it. Google's code may listen for any of these.
@@ -384,6 +590,13 @@ function labelOf(el: Element): string {
   return label.replace(/[^\p{L}\p{N}\s]/gu, "").replace(/\s+/g, " ").trim();
 }
 
+// The first line with a letter or digit in it. In the real Save menu
+// (checked Dec 2026), some entries start with an icon drawn as a font
+// character on its own line, before the list's name.
+function nameLine(el: HTMLElement): string {
+  return lines(el).find((s) => /[\p{L}\p{N}]/u.test(s)) ?? "";
+}
+
 function lines(el: HTMLElement): string[] {
   return el.innerText
     .split("\n")
@@ -396,11 +609,11 @@ function lines(el: HTMLElement): string[] {
 const KEEP_ATTRIBUTE = /^(role|aria-[\w-]+|placeholder|href|contenteditable|type|tabindex|jsaction|data-[\w-]+)$/;
 
 // What this file sees on the page, to paste into a bug report when it can't
-// find the list or its notes. Class names, styles, images and scripts are
+// find the list or its notes, or can't save a place to a list. Class names, styles, images and scripts are
 // left out.
 export function describePage(): string {
   const panels = [...document.querySelectorAll<HTMLElement>('[role="main"]')];
-  const out = [`URL: ${location.href}`, `Side panels (role="main"): ${panels.length}`];
+  const out = [`URL: ${location.href}`, ...describePlacePage(), `Side panels (role="main"): ${panels.length}`];
   for (const [i, root] of panels.entries()) {
     const title = panelTitle(root);
     const items = listItems({ root, title });

@@ -79,5 +79,6 @@ export function toExtPlace(p: PlaceSummary): ExtPlace {
     lastVisitAt: p.lastVisitAt,
     googleFid: p.googleFid,
     googleName: p.googleName,
+    googlePlaceId: p.googlePlaceId,
   };
 }

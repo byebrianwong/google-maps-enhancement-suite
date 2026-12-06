@@ -24,6 +24,9 @@ Grass quality 5/5 · Room to run 4/5
 What you rate, and how much each rating counts, is set per type in the web
 app: Settings, then the type.
 
+It can also put places into your Google Maps lists: every place of a type
+that isn't in that type's list yet is saved to it.
+
 ## Install
 
 1. From the repo root: `npm run build:extension`.
@@ -63,6 +66,44 @@ Maps list name. Click the extension's icon and press **Update all lists**.
 It opens a tab, goes through each of those lists in turn, and shows how
 each went.
 
+### Add missing places to a list
+
+Each type can name its Google Maps list (for example "Dog parks"). To save
+every place of that type into the list:
+
+- **From the list:** open the list in Google Maps and press **Add missing
+  … places** in the panel.
+- **From the popup:** click the extension's icon, pick the type under
+  **Add places to a list**, and press **Add missing places**. Tick **Make
+  the list in Google Maps if it doesn't exist** for a type whose list you
+  haven't made yet.
+
+The extension first reads which places the list already shows. Then one
+tab goes to each missing place's own page, presses **Save**, and ticks the
+list. It pauses 2.5 seconds between places and 20 seconds after every 10,
+so Google doesn't see a fast burst. Keep the tab in front. **Stop** stops
+after the place it is on. At the end the tab goes back to the list, checks
+that the new places show in it, and lists what happened: added, already
+there, and skipped with a reason.
+
+Each place is opened with a Google Maps search, not a direct link. When a
+page is opened straight at a place, Google's Save menu shows only its five
+built-in lists (Favorites, Want to go and so on), not yours. When a search
+lands on one place, the menu shows all of them.
+
+- With a Places id (set when the place was imported with a Google match),
+  the search uses it, so it opens that exact place. The place then gets
+  linked to Google's feature id on the way.
+- With only Google's feature id (linked in the panel), the search is by
+  name. Before pressing anything, the extension checks the page shows the
+  same feature id. If the search opened a different place, or a list of
+  results, that place is skipped with the reason.
+- Places with neither are skipped.
+
+If Google's Save menu doesn't say plainly whether the place is in the list,
+the extension leaves it alone. Pressing a list that is already ticked would
+take the place out of it.
+
 ### One place by hand
 
 1. Open a place in Google Maps.
@@ -86,16 +127,21 @@ below it is kept. The panel refuses to fill Google's search box.
   from the page URL (name, location and Google's feature id) and matches it
   to your saved places.
 - `src/bulk.ts` updates every note in the open list, one place at a time.
-- `src/list-page.ts` is the only code that reads or clicks Google's list
-  page. Google's class names change without notice, so it goes by what a
-  screen reader sees: the side panel (`role="main"`), the place buttons, the
-  note boxes or "Add note"/"Edit note" buttons after them, and the Done
-  button. If Google changes the page, this is the file to fix.
+- `src/add-run.ts` (in the background worker) and `src/add-to-list.ts` (on
+  the page) add missing places to a list. Which places need adding is
+  worked out in `packages/core/src/list-add.ts`.
+- `src/list-page.ts` is the only code that reads or clicks Google's pages.
+  Google's class names change without notice, so it goes by what a screen
+  reader sees: the side panel (`role="main"`), the place buttons, the note
+  boxes or "Add note"/"Edit note" buttons after them, and the Done button;
+  on a place's page, the Save button, the menu of lists it opens and the
+  "New list" button. If Google changes the page, this is the file to fix.
 - `src/background.ts` makes every request to the web app (`/api/ext/*`)
   with your token. Requests from the content script would count as coming
   from google.com. It also remembers your lists and runs **Update all
   lists**.
-- `src/popup.ts` is the settings page. Addresses other than localhost ask
+- `src/popup.ts` is the settings page. `src/popup-add.ts` is its "Add
+  places to a list" section. Addresses other than localhost ask
   for Chrome's permission first.
 - Shared logic (URL parsing, matching, the note format) is in
   `packages/core` and has unit tests there.
@@ -108,7 +154,18 @@ below it is kept. The panel refuses to fill Google's search box.
   skips places with a reason like "found no Done button", press **Copy page
   details** in the panel. It copies what the extension sees on the page
   (no class names or scripts) to paste into a bug report.
-- It reads Google's English button labels ("Add note", "Edit note", "Done").
+- Adding places to a list was tried on a signed-in Google Maps in December
+  2026, on a new list with three places: making the list, adding to it,
+  "already there" on a second try, and reading the list back all worked.
+  That test ran the page code (`list-page.ts`) in the tab directly, not the
+  whole extension, so the run from start to end (batches, pauses, **Stop**,
+  going back to the list) has only been tested on stand-in pages. If it
+  skips places with a reason about the Save menu, open one of them, press
+  Save so the menu is open, and press **Copy page details**.
+- A place with a common name and no Places id may be skipped, because a
+  search for its name opens a list of results or a different place.
+- It reads Google's English button labels ("Add note", "Edit note", "Done",
+  "Save", "New list").
 - Desktop Chrome only. Chrome on phones does not run extensions. On a
   phone, use **Copy note** on the place page in the web app and paste it
   into Google Maps.
@@ -127,6 +184,11 @@ extension into Playwright's Chromium, and checks linking, adding, filling
 Google Maps pages. It then updates whole lists on stand-in list pages
 served at Google Maps addresses: notes in text boxes and behind "Add note"
 buttons, places that load as the list scrolls, linking on the way, a second
-run that changes nothing, and **Update all lists**. It can run while
+run that changes nothing, and **Update all lists**. Last, it adds missing
+places to a list on stand-in place pages with a Save menu: from the list's
+panel (places found by name and by Places id, one already ticked in the
+menu, a search that opens a different place, one with no Google id, a
+second run that opens nothing), and from the
+popup for a list that has to be made first. It can run while
 `npm run dev` is running: the test server builds into `apps/web/.next-e2e`.
 If no Chromium is found, run `npx playwright-core install chromium`.

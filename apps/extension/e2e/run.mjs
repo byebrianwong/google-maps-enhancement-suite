@@ -4,12 +4,15 @@
 // real data is never touched), loads the built extension into Playwright's
 // Chromium, and checks: settings popup, matching and linking a place,
 // adding a new place, filling a note field, for all types and for one
-// type's Google Maps list, and updating every note in a list at once.
+// type's Google Maps list, updating every note in a list at once, and
+// adding a type's places to its Google Maps list.
 //
 // Google Maps is used signed out, so there is no real list note to edit.
 // The fill test uses a text box the test adds to the Google Maps page. The
 // list tests use stand-in list pages served at Google Maps addresses (see
-// fake-list.mjs), because a real saved list needs a signed-in account.
+// fake-list.mjs), because a real saved list needs a signed-in account. So
+// does the Save menu on a place's page, so adding places to a list uses
+// stand-in place pages too.
 //
 // Run with: npm run test:e2e  (from the repo root)
 
@@ -20,7 +23,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createClient } from "@libsql/client";
 import { chromium } from "playwright-core";
-import { fakeListPage } from "./fake-list.mjs";
+import { fakeListPage, fakePlacePage } from "./fake-list.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const extDir = path.resolve(here, "..");
@@ -81,6 +84,32 @@ const FAKE_LISTS = {
     ],
   },
 };
+
+// Stand-in place pages for adding places to a list, opened by cid or by
+// Places id the way the extension opens them.
+const BERNAL_FID = "0x808f7e5000000005:0xbe51";
+const FUNSTON_FID = "0x808f7e6000000006:0xf057";
+const MCLAREN_FID = "0x808f7e7000000007:0x3c1a";
+const CRISSY_FID = "0x808f7e8000000008:0xc415";
+const GLEN_FID = "0x808f7e9000000009:0x91e2"; // the app's Glen Park
+const GLEN_CANYON_FID = "0x808f7ea00000000a:0x91ec"; // what a search for it opens
+const FAKE_PLACES = [
+  { name: "Bernal Heights Park", fid: BERNAL_FID, placeId: "ChIJE2eBernal", lat: 37.7432, lng: -122.4145 },
+  { name: "Fort Funston", fid: FUNSTON_FID, lat: 37.7136, lng: -122.5025 },
+  { name: "McLaren Park", fid: MCLAREN_FID, lat: 37.7183, lng: -122.4196, savedIn: ["Dog parks"] },
+  { name: "Crissy Field", fid: CRISSY_FID, lat: 37.8039, lng: -122.4644 },
+  // A search for "Glen Park" opens a different place than the app's.
+  { name: "Glen Canyon Park", search: "Glen Park", fid: GLEN_CANYON_FID, lat: 37.7406, lng: -122.4417 },
+].map((p) => ({ ...p, url: placeUrl(p.name, p.fid, p.lat, p.lng) }));
+function fakePlaceFor(href) {
+  const url = new URL(href);
+  if (url.hostname !== "www.google.com" || !url.pathname.startsWith("/maps")) return null;
+  // The extension opens places with a Maps search (placePageUrl in @repo/core).
+  if (!url.pathname.startsWith("/maps/search/") || url.searchParams.get("api") !== "1") return null;
+  const query = url.searchParams.get("query");
+  const placeId = url.searchParams.get("query_place_id");
+  return FAKE_PLACES.find((p) => (placeId ? p.placeId === placeId : (p.search ?? p.name) === query)) ?? null;
+}
 
 const results = [];
 function check(name, ok, detail = "") {
@@ -202,6 +231,10 @@ try {
     const id = /!2s(E2e\w+)/.exec(route.request().url())[1];
     return route.fulfill({ contentType: "text/html", body: fakeListPage(FAKE_LISTS[id]) });
   });
+  await ctx.route(
+    (url) => !!fakePlaceFor(url.href),
+    (route) => route.fulfill({ contentType: "text/html", body: fakePlacePage(fakePlaceFor(route.request().url())) }),
+  );
   let [worker] = ctx.serviceWorkers();
   if (!worker) worker = await ctx.waitForEvent("serviceworker", { timeout: 15_000 });
   const extId = new URL(worker.url()).host;
@@ -440,6 +473,108 @@ try {
   );
   check("and fills the notes again", (await fakeNotes("E2eDogParks"))["Mission Dolores Park"] === `${dogListBlock}\nBring water.`);
   await listTab.screenshot({ path: path.join(shots, "10-all-lists.png") });
+
+  // 13. Add the Dog park places missing from the Dog parks list, from the
+  //     list's panel. Dolores, Corona and Alamo are in the list already.
+  //     Bernal has only a Places id, Fort Funston and McLaren a feature id
+  //     (McLaren is saved to the list in Google but not shown in it), a
+  //     search for Glen Park opens a different place, and Stern Grove has
+  //     no Google id at all.
+  for (const [id, name, fid, placeId] of [
+    ["p-bernal", "Bernal Heights Park", null, "ChIJE2eBernal"],
+    ["p-funston", "Fort Funston", FUNSTON_FID, null],
+    ["p-mclaren", "McLaren Park", MCLAREN_FID, null],
+    ["p-glen", "Glen Park", GLEN_FID, null],
+    ["p-stern", "Stern Grove", null, null],
+  ]) {
+    await db.execute({
+      sql: "insert into places (id, name, lat, lng, source, google_fid, google_name, google_place_id, created_at, updated_at) values (?, ?, 37.75, -122.45, 'manual', ?, ?, ?, ?, ?)",
+      args: [id, name, fid, fid ? name : null, placeId, now, now],
+    });
+    await db.execute({ sql: "insert into place_type_tags (place_id, type_id) values (?, 'dog')", args: [id] });
+  }
+  const fakeStore = (p, key, fallback) => p.evaluate(([k, f]) => JSON.parse(localStorage.getItem(k) || f), [key, fallback]);
+  await listTab.close();
+  await page.goto(DOG_LIST_URL, { waitUntil: "domcontentloaded" });
+  const addButton = panel.getByRole("button", { name: "Add missing 🐕 Dog park places" });
+  await addButton.waitFor({ timeout: 20_000 });
+  await page.screenshot({ path: path.join(shots, "11-add-button.png") });
+  await addButton.click();
+  await page.waitForURL(/api=1|\/maps\/place\//, { timeout: 30_000 });
+  await page.waitForTimeout(1000);
+  await page.screenshot({ path: path.join(shots, "12-adding.png") });
+  const addSummary = panel.locator(".add-summary");
+  await addSummary.waitFor({ timeout: 120_000 });
+  await page.waitForFunction(
+    () => !/Checking the list/.test(document.getElementById("maps-enhancement-suite")?.shadowRoot?.textContent ?? ""),
+    null,
+    { timeout: 60_000 },
+  );
+  const addText = await addSummary.innerText();
+  await page.screenshot({ path: path.join(shots, "13-added.png") });
+  check("adding ends back on the list", page.url() === DOG_LIST_URL, page.url());
+  check(
+    "the summary counts added, already there and skipped places",
+    /2 added, 4 already there, 2 skipped/.test(addText) && addText.includes("Stern Grove: the app has no Google id"),
+    addText.replace(/\n/g, " | "),
+  );
+  check("no place reported missing from the list after adding", !addText.includes("Not showing in the list"), addText.replace(/\n/g, " | "));
+  const savedToDog = await fakeStore(page, "fakeSaved:Dog parks", "[]");
+  check(
+    "places are saved to the list from their own page",
+    savedToDog.includes(BERNAL_FID) && savedToDog.includes(FUNSTON_FID),
+    JSON.stringify(savedToDog),
+  );
+  check("a place already checked in the Save menu is left alone", (await fakeStore(page, "fakeUnsaves", "0")) === 0);
+  check(
+    "a search that opens a different place saves nothing",
+    addText.includes("Glen Park: searching Google Maps for it opened a different place") && !savedToDog.includes(GLEN_CANYON_FID),
+    addText.replace(/\n/g, " | "),
+  );
+  check("the list shows the added places", (await panel.innerText()).includes("Added: Bernal Heights Park, Fort Funston"));
+  const bernal = await placeRow(db, "id = 'p-bernal'", []);
+  check("a place opened by its Places id gets linked to Google's feature id", bernal?.google_fid === BERNAL_FID, String(bernal?.google_fid));
+  const clicksBefore = await fakeStore(page, "fakeSaveClicks", "0");
+  await panel.getByRole("button", { name: "Close" }).click();
+  await addButton.click();
+  await addSummary.waitFor({ timeout: 60_000 });
+  check(
+    "adding again opens nothing",
+    page.url() === DOG_LIST_URL && /No places to add|6 already there/.test(await addSummary.innerText()) && (await fakeStore(page, "fakeSaveClicks", "0")) === clicksBefore,
+    (await addSummary.innerText()).replace(/\n/g, " | "),
+  );
+
+  // 14. From the popup, for a type whose list doesn't exist in Google yet:
+  //     it makes the list from the first place's Save menu.
+  await db.execute(
+    "insert into place_types (id, name, emoji, color, sort, google_list_name, note_shows_ratings) values ('picnic', 'Picnic spot', '🧺', '#c05621', 9, 'Picnic spots', 0)",
+  );
+  await db.execute({
+    sql: "insert into places (id, name, lat, lng, source, google_fid, google_name, created_at, updated_at) values ('p-crissy', 'Crissy Field', 37.8039, -122.4644, 'manual', ?, 'Crissy Field', ?, ?)",
+    args: [CRISSY_FID, now, now],
+  });
+  await db.execute("insert into place_type_tags (place_id, type_id) values ('p-crissy', 'picnic')");
+  const popup3 = await ctx.newPage();
+  await popup3.goto(`chrome-extension://${extId}/popup.html`);
+  await popup3.locator('#addType option[value="picnic"]').waitFor({ state: "attached", timeout: 10_000 });
+  await popup3.selectOption("#addType", "picnic");
+  check("the popup explains it will check each place's Save menu", (await popup3.textContent("#addHint"))?.includes("hasn't seen a list") ?? false);
+  await popup3.check("#addCreate");
+  await popup3.screenshot({ path: path.join(shots, "14-popup-add.png") });
+  const addTabPromise = ctx.waitForEvent("page");
+  await popup3.click("#addPlaces");
+  const addTab = await addTabPromise;
+  const addTabSummary = addTab.locator("#maps-enhancement-suite .panel .add-summary");
+  await addTabSummary.waitFor({ timeout: 60_000 });
+  const createdText = await addTabSummary.innerText();
+  await addTab.screenshot({ path: path.join(shots, "15-list-made.png") });
+  check(
+    "makes the missing list and adds the place to it",
+    /1 added\./.test(createdText) && createdText.includes('Made the list "Picnic spots"') &&
+      (await fakeStore(addTab, "fakeLists", "[]")).includes("Picnic spots") &&
+      (await fakeStore(addTab, "fakeSaved:Picnic spots", "[]")).includes(CRISSY_FID),
+    createdText.replace(/\n/g, " | "),
+  );
 } catch (err) {
   check("test run finished without errors", false, err.message);
 } finally {

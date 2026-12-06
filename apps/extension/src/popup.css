@@ -18,3 +18,8 @@ ol { padding-left: 18px; margin: 6px 0 0; }
 details .muted { margin-top: 6px; }
 #lists { margin: 0; padding-left: 18px; }
 #lists:empty { display: none; }
+.add { display: grid; gap: 10px; }
+select { font: inherit; padding: 7px 9px; border: 1px solid #dfe4d7; border-radius: 10px; background: #fff; color: #1b2419; }
+label.check { display: flex; gap: 6px; align-items: center; font-weight: 400; }
+#addStatus { margin: 0; color: #c53030; }
+#addStatus:empty { display: none; }

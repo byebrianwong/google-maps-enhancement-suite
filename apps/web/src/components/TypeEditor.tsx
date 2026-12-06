@@ -277,7 +277,7 @@ function TypeEditor({ type, places, ratingCounts, onSaved }: Props & { onSaved: 
             </div>
             {draft.criteria.length === 0 && (
               <p className="text-sm text-ink-3 rounded-xl bg-surface-2 p-3">
-                Nothing to rate yet. Add the things that make a place good for this kind of trip.
+                Nothing to rate. That is fine for a plain list of places. To score them, add the things that make a place good for this kind of trip.
               </p>
             )}
             <ol className="space-y-2">

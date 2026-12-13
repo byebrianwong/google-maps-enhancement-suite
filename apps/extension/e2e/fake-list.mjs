@@ -153,10 +153,13 @@ showMore();
 // Pressing a list saves the place to it, says "Saved in <list>", and
 // relabels the button "Saved". Escape closes the menu.
 //
+// With `shortMenu`, the menu has only Google's built-in lists and no list
+// sizes, as real Google Maps sometimes shows it.
+//
 // Lists are kept in localStorage under "fakeLists" (titles), and the places
 // saved to each under "fakeSaved:<title>" (feature ids).
-export function fakePlacePage({ name, url, fid, savedIn = [] }) {
-  const config = JSON.stringify({ name, url, fid, savedIn });
+export function fakePlacePage({ name, url, fid, savedIn = [], shortMenu = false }) {
+  const config = JSON.stringify({ name, url, fid, savedIn, shortMenu });
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>${name} - Google Maps</title>
 <style>
@@ -227,10 +230,12 @@ function saveTo(title) {
 function openMenu() {
   closeMenu();
   menu = h("div", { role: "menu", "aria-label": "Save in your lists", class: "q3" });
-  for (const title of read("fakeLists", "[]")) {
+  const titles = read("fakeLists", "[]").filter((t) => !config.shortMenu || ["Favorites", "Want to go"].includes(t));
+  for (const title of titles) {
+    const size = read("fakeSaved:" + title, "[]").length;
     const item = h("div", { role: "menuitemcheckbox", "aria-checked": String(isSaved(title)), class: "q4" }, [
       h("div", {}, title),
-      h("div", {}, "Private"),
+      h("div", {}, config.shortMenu ? "Private" : "Private · " + size + " places"),
     ]);
     item.addEventListener("click", () => {
       if (isSaved(title)) {

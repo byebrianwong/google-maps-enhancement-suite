@@ -91,13 +91,16 @@ const BERNAL_FID = "0x808f7e5000000005:0xbe51";
 const FUNSTON_FID = "0x808f7e6000000006:0xf057";
 const MCLAREN_FID = "0x808f7e7000000007:0x3c1a";
 const CRISSY_FID = "0x808f7e8000000008:0xc415";
+const BAKER_FID = "0x808f7eb00000000b:0xba4e";
 const GLEN_FID = "0x808f7e9000000009:0x91e2"; // the app's Glen Park
 const GLEN_CANYON_FID = "0x808f7ea00000000a:0x91ec"; // what a search for it opens
 const FAKE_PLACES = [
   { name: "Bernal Heights Park", fid: BERNAL_FID, placeId: "ChIJE2eBernal", lat: 37.7432, lng: -122.4145 },
   { name: "Fort Funston", fid: FUNSTON_FID, lat: 37.7136, lng: -122.5025 },
   { name: "McLaren Park", fid: MCLAREN_FID, lat: 37.7183, lng: -122.4196, savedIn: ["Dog parks"] },
-  { name: "Crissy Field", fid: CRISSY_FID, lat: 37.8039, lng: -122.4644 },
+  // In another list already, so its button says "Saved" from the start.
+  { name: "Crissy Field", fid: CRISSY_FID, lat: 37.8039, lng: -122.4644, savedIn: ["Favorites"] },
+  { name: "Baker Beach", fid: BAKER_FID, lat: 37.7936, lng: -122.4836, shortMenu: true },
   // A search for "Glen Park" opens a different place than the app's.
   { name: "Glen Canyon Park", search: "Glen Park", fid: GLEN_CANYON_FID, lat: 37.7406, lng: -122.4417 },
 ].map((p) => ({ ...p, url: placeUrl(p.name, p.fid, p.lat, p.lng) }));
@@ -545,15 +548,22 @@ try {
   );
 
   // 14. From the popup, for a type whose list doesn't exist in Google yet:
-  //     it makes the list from the first place's Save menu.
+  //     it makes the list from a place's Save menu. Baker Beach comes
+  //     first and gets Google's short menu, where every list of yours looks
+  //     missing. The list must not be made from there.
   await db.execute(
     "insert into place_types (id, name, emoji, color, sort, google_list_name, note_shows_ratings) values ('picnic', 'Picnic spot', '🧺', '#c05621', 9, 'Picnic spots', 0)",
   );
-  await db.execute({
-    sql: "insert into places (id, name, lat, lng, source, google_fid, google_name, created_at, updated_at) values ('p-crissy', 'Crissy Field', 37.8039, -122.4644, 'manual', ?, 'Crissy Field', ?, ?)",
-    args: [CRISSY_FID, now, now],
-  });
-  await db.execute("insert into place_type_tags (place_id, type_id) values ('p-crissy', 'picnic')");
+  for (const [id, name, fid] of [
+    ["p-baker", "Baker Beach", BAKER_FID],
+    ["p-crissy", "Crissy Field", CRISSY_FID],
+  ]) {
+    await db.execute({
+      sql: "insert into places (id, name, lat, lng, source, google_fid, google_name, created_at, updated_at) values (?, ?, 37.8, -122.47, 'manual', ?, ?, ?, ?)",
+      args: [id, name, fid, name, now, now],
+    });
+    await db.execute({ sql: "insert into place_type_tags (place_id, type_id) values (?, 'picnic')", args: [id] });
+  }
   const popup3 = await ctx.newPage();
   await popup3.goto(`chrome-extension://${extId}/popup.html`);
   await popup3.locator('#addType option[value="picnic"]').waitFor({ state: "attached", timeout: 10_000 });
@@ -570,10 +580,17 @@ try {
   await addTab.screenshot({ path: path.join(shots, "15-list-made.png") });
   check(
     "makes the missing list and adds the place to it",
-    /1 added\./.test(createdText) && createdText.includes('Made the list "Picnic spots"') &&
+    /1 added, 1 skipped/.test(createdText) && createdText.includes('Made the list "Picnic spots"') &&
       (await fakeStore(addTab, "fakeLists", "[]")).includes("Picnic spots") &&
       (await fakeStore(addTab, "fakeSaved:Picnic spots", "[]")).includes(CRISSY_FID),
     createdText.replace(/\n/g, " | "),
+  );
+  check(
+    "a Save menu without your lists is left alone, and no list is made from it",
+    createdText.includes("Baker Beach: Google's Save menu showed only its built-in lists") &&
+      (await fakeStore(addTab, "fakeLists", "[]")).filter((t) => t === "Picnic spots").length === 1 &&
+      !(await fakeStore(addTab, "fakeSaved:Picnic spots", "[]")).includes(BAKER_FID),
+    JSON.stringify(await fakeStore(addTab, "fakeLists", "[]")),
   );
 } catch (err) {
   check("test run finished without errors", false, err.message);

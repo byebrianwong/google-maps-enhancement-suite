@@ -358,8 +358,8 @@ function buttonNear(field: HTMLElement, label: RegExp): HTMLElement | null {
 // add-to-list.ts). What this part relies on:
 //
 // - the place's panel is role="main" with the place's name as its heading,
-//   and has a button labelled "Save" ("Saved" once it is in a list). This
-//   much was checked on real Google Maps, signed out, in December 2026
+//   and has a button labelled "Save" ("Saved in Dog parks" or "Saved 3"
+//   once it is in a list)
 // - pressing it opens a menu or dialog listing your lists, each one showing
 //   whether the place is in it (aria-checked, aria-selected, aria-pressed or
 //   a checkbox), and a "New list" button
@@ -368,10 +368,17 @@ function buttonNear(field: HTMLElement, label: RegExp): HTMLElement | null {
 //   Save button "Saved"
 // - "New list" asks for a name in a text box, with a Create button
 //
-// The menu part could not be checked: signed out, Save goes to the sign-in
-// page. So it is careful. Pressing a list that is already checked would
-// take the place out of it, so a list is only pressed when the menu says
-// plainly that the place is not in it.
+// All of this was checked on real Google Maps, signed in, in December 2026.
+// Two rules keep it from doing damage if Google changes something:
+//
+// - pressing a list that is already checked would take the place out of it,
+//   so a list is only pressed when the menu says plainly that the place is
+//   not in it
+// - Google sometimes shows a short menu with only its five built-in lists.
+//   A list of yours then looks missing, and making it would leave you with
+//   two of the same name. The full menu gives each list's size ("Private ·
+//   22 places") and the short one doesn't, so a list only counts as missing
+//   when sizes are shown
 
 export type SaveOutcome = "added" | "created" | "already there" | { problem: string; noList?: boolean };
 
@@ -379,6 +386,7 @@ const SAVE_LABEL = /^saved?\b/i; // "Save", "Saved", "Saved in Dog parks"
 const NEW_LIST_LABEL = /^new list$/i;
 const CREATE_LABEL = /^(create|save|done)$/i;
 const CLOSE_LABEL = /^(close|done|cancel)$/i;
+const LIST_SIZE = /\d\s+places?\b/i; // "Private · 22 places"
 const POPUP = '[role="menu"], [role="dialog"], [role="listbox"], [role="alertdialog"]';
 const OPTION =
   '[role="menuitemcheckbox"], [role="menuitemradio"], [role="menuitem"], [role="checkbox"], [role="radio"], [role="option"], li, label, button, [role="button"]';
@@ -418,13 +426,19 @@ export async function saveToList(panel: HTMLElement, listTitle: string, create: 
   const menu = await openSaveMenu(save);
   if (!menu) return { problem: "pressed Save, but no menu of your lists opened" };
 
+  // Wait for the list, or for proof that the menu is the full one.
+  await waitFor(() => listOption(menu, listTitle) || showsListSizes(menu), 3000);
   const option = listOption(menu, listTitle);
   if (!option) {
+    if (!showsListSizes(menu)) {
+      await closeMenu(menu);
+      return { problem: "Google's Save menu showed only its built-in lists, not yours, so it was left alone" };
+    }
     if (!create) {
       await closeMenu(menu);
       return { problem: `the Save menu has no list called "${listTitle}"`, noList: true };
     }
-    return createList(panel, menu, listTitle);
+    return createList(panel, menu, listTitle, labelOf(save));
   }
   const state = checkedState(option);
   if (state === null) {
@@ -462,6 +476,11 @@ function listOption(menu: HTMLElement, listTitle: string): HTMLElement | null {
   return found.find((el) => el.matches(STATE)) ?? found.find((el) => checkedState(el) !== null) ?? found[0] ?? null;
 }
 
+// Whether this is the full menu, with all of the person's lists.
+function showsListSizes(menu: HTMLElement): boolean {
+  return [...menu.querySelectorAll<HTMLElement>(OPTION)].some((el) => visible(el) && lines(el).slice(1).some((s) => LIST_SIZE.test(s)));
+}
+
 // true or false if the entry says whether the place is in that list, null
 // if it doesn't say.
 function checkedState(option: HTMLElement): boolean | null {
@@ -491,7 +510,12 @@ function savedSign(panel: HTMLElement, menu: HTMLElement, listTitle: string, sav
   return !!save && /^save$/i.test(saveLabelBefore) && /^saved\b/i.test(labelOf(save));
 }
 
-async function createList(panel: HTMLElement, menu: HTMLElement, listTitle: string): Promise<SaveOutcome> {
+async function createList(
+  panel: HTMLElement,
+  menu: HTMLElement,
+  listTitle: string,
+  saveLabelBefore: string,
+): Promise<SaveOutcome> {
   const newList = [...menu.querySelectorAll<HTMLElement>(OPTION)].find((el) => visible(el) && NEW_LIST_LABEL.test(labelOf(el)));
   if (!newList) {
     await closeMenu(menu);
@@ -514,7 +538,7 @@ async function createList(panel: HTMLElement, menu: HTMLElement, listTitle: stri
   // Google may save the place to the new list straight away. If it
   // doesn't, open the menu again and press the new list.
   const dialog = box.closest<HTMLElement>(POPUP) ?? menu;
-  if (await waitFor(() => savedSign(panel, dialog, listTitle, "Save"), 4000)) {
+  if (await waitFor(() => savedSign(panel, dialog, listTitle, saveLabelBefore), 4000)) {
     await closeMenu(dialog);
     return "created";
   }

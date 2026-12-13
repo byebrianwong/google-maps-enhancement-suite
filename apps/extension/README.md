@@ -104,6 +104,11 @@ If Google's Save menu doesn't say plainly whether the place is in the list,
 the extension leaves it alone. Pressing a list that is already ticked would
 take the place out of it.
 
+If the Save menu still shows only Google's built-in lists, the place is
+skipped. The extension doesn't make a list from that menu, because you may
+already have one by that name. It tells the two menus apart by the list
+sizes ("22 places"), which only the full menu shows.
+
 ### One place by hand
 
 1. Open a place in Google Maps.
@@ -188,7 +193,7 @@ run that changes nothing, and **Update all lists**. Last, it adds missing
 places to a list on stand-in place pages with a Save menu: from the list's
 panel (places found by name and by Places id, one already ticked in the
 menu, a search that opens a different place, one with no Google id, a
-second run that opens nothing), and from the
-popup for a list that has to be made first. It can run while
+second run that opens nothing), and from the popup for a list that has to
+be made first (including a menu that shows only Google's built-in lists). It can run while
 `npm run dev` is running: the test server builds into `apps/web/.next-e2e`.
 If no Chromium is found, run `npx playwright-core install chromium`.

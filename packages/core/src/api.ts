@@ -30,6 +30,7 @@ export type ExtPlace = {
   lastVisitAt: number | null; // epoch ms
   googleFid: string | null;
   googleName: string | null;
+  googlePlaceId: string | null; // Places API id ("ChIJ..."), when known
 };
 
 export type ExtPlacesResponse = { types: ExtType[]; places: ExtPlace[] };

@@ -640,7 +640,7 @@ try {
   //     first and gets Google's short menu, where every list of yours looks
   //     missing. The list must not be made from there.
   await db.execute(
-    "insert into place_types (id, name, emoji, color, sort, google_list_name, note_shows_ratings) values ('picnic', 'Picnic spot', '🧺', '#c05621', 9, 'Picnic spots', 0)",
+    "insert into place_types (id, name, emoji, color, sort, google_list_name, note_shows_ratings) values ('picnic', 'Picnic spot', '🧺', '#c05621', 9, 'Picnic spots', false)",
   );
   for (const [id, name, fid] of [
     ["p-baker", "Baker Beach", BAKER_FID],

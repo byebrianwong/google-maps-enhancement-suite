@@ -19,6 +19,13 @@ checklist. You can add more types and criteria in Settings.
   travel time from each starting point, move the pin, add notes.
 - **Add**: search by name or address, "find parks near map center" using
   OpenStreetMap, or tap the map to drop a pin.
+- **Import** (Add, then "Import a list"): paste a list of places, such as an
+  Instagram caption or a note, or choose a text file. The app finds each
+  place, shows the best match on a map with a few alternatives, and flags
+  places you have already saved. Fix or drop any row, then save them all to
+  an existing type or a new list (for example "Tokyo food"). A place you had
+  already saved gets the type added instead of a second copy. What the text
+  said about a place, and any link, goes in its notes.
 - **Settings**: starting points (Home, Work, ...), defaults, place types,
   travel-time provider, and the token for the Chrome extension.
 - **Place type editor** (Settings, then a type): what you rate for that type,
@@ -63,12 +70,36 @@ GOOGLE_MAPS_API_KEY=...
 See `.env.example`. Travel times are cached for 7 days per starting point,
 place and mode. Settings has a button to clear the cache.
 
+## Optional: better imports
+
+The Import page works with no keys: it reads one place per line and looks
+places up in OpenStreetMap. Two keys make it better. Put them in
+`.env.local`:
+
+```
+ANTHROPIC_API_KEY=...
+GOOGLE_MAPS_API_KEY=...
+```
+
+- `ANTHROPIC_API_KEY`: Claude (Haiku) reads the pasted text, so messy
+  captions, comments and mixed lists work. Get a key at
+  https://platform.claude.com. The text is sent to Anthropic's API. Without
+  the key, each line counts as one place, with list numbers, emoji, hashtags
+  and links taken out. "Name - City" and "Name (City)" are read as a name and
+  an area.
+- `GOOGLE_MAPS_API_KEY` (the same key as for travel times, with **Places API
+  (New)** enabled too): matches come from Google Maps, and Google's place id
+  is saved with each place. The Chrome extension needs that id to open the
+  place in Google Maps. Each lookup asks only for the id, name, address and
+  location, which Google bills as "Text Search Pro". Asking for more fields
+  would move it to a dearer tier.
+
 ## External services (all free, no keys)
 
 | Service | Used for |
 | --- | --- |
 | [OpenFreeMap](https://openfreemap.org) | Map tiles |
-| [Photon](https://photon.komoot.io) | Place and address search |
+| [Photon](https://photon.komoot.io) | Place and address search, and import lookups when no Google key is set |
 | [Overpass API](https://overpass-api.de) | "Find parks near map center" |
 | [OSRM demo](https://project-osrm.org) | Driving times when no Google key is set |
 
@@ -95,17 +126,21 @@ The extension's API (`/api/ext/*`) does check a token, shown in Settings.
 ```
 src/db/             schema (Drizzle), client, seed
 src/lib/            time helpers, routing providers, search clients
+src/lib/importing/  reading pasted text (Claude or one place per line) and looking places up
 src/lib/actions.ts  server actions (all writes)
 src/lib/queries.ts  reads
 src/lib/extension.ts  token check for the Chrome extension's API
 src/app/            pages and API routes
 src/app/api/ext/    the API the Chrome extension calls
+src/app/api/import/ the Import page's text reading and place lookup
 src/components/     screens and the shared MapView
 scripts/            db setup, maplibre worker copy
 ```
 
 Scoring, moon ratings and the Google Maps note format live in
-`packages/core`, shared with the extension.
+`packages/core`, shared with the extension. So do the import helpers that
+need no network: reading one place per line, picking the best match, and
+finding places already saved (`packages/core/src/importing.ts`).
 
 ## Scripts
 

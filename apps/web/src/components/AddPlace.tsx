@@ -1,6 +1,7 @@
 "use client";
 
-import { Crosshair, Search, Sparkles } from "lucide-react";
+import { Crosshair, ListPlus, Search, Sparkles } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import type { Origin } from "@/db/schema";
 import { createPlaceAndOpen } from "@/lib/actions";
@@ -133,7 +134,12 @@ export function AddPlace({ types, origins }: { types: TypeWithCriteria[]; origin
     <div className="flex-1 md:flex-none flex flex-col md:flex-row md:h-[calc(100dvh-3.5rem)]">
       <section className="md:w-[440px] md:shrink-0 md:overflow-y-auto md:border-r border-line order-2 md:order-1">
         <div className="p-4 space-y-4">
-          <h1 className="text-2xl font-bold tracking-tight">Add a place</h1>
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="text-2xl font-bold tracking-tight">Add a place</h1>
+            <Link href="/places/import" className="btn btn-sm">
+              <ListPlus size={15} /> Import a list
+            </Link>
+          </div>
 
           <div className="relative">
             <div className="relative">

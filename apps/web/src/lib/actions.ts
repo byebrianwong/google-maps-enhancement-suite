@@ -35,7 +35,7 @@ const placeInput = z.object({
   lng: z.number().min(-180).max(180),
   address: z.string().trim().max(200).optional().nullable(),
   typeIds: z.array(z.string()).min(1),
-  source: z.enum(["manual", "photon", "overpass"]).default("manual"),
+  source: z.enum(["manual", "photon", "overpass", "google"]).default("manual"),
   osmId: z.string().max(40).optional().nullable(),
 });
 
@@ -226,19 +226,25 @@ const typeFields = z.object({
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
 });
 
-// Makes the type and opens its editor, where its criteria are added.
-export async function createPlaceType(raw: { name: string; emoji: string; color: string }) {
-  const input = typeFields.parse(raw);
+// Adds a type with no criteria and returns its id, a slug of its name.
+// `run` is the database or an open transaction.
+async function insertPlaceType(input: z.infer<typeof typeFields>, run: Pick<typeof db, "select" | "insert"> = db): Promise<string> {
   const base =
     input.name
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-|-$/g, "") || id().slice(0, 8);
-  const existing = await db.select({ id: placeTypes.id }).from(placeTypes);
+  const existing = await run.select({ id: placeTypes.id }).from(placeTypes);
   const taken = new Set(existing.map((t) => t.id));
   let slug = base;
   for (let n = 2; taken.has(slug); n++) slug = `${base}-${n}`;
-  await db.insert(placeTypes).values({ id: slug, ...input, sort: existing.length });
+  await run.insert(placeTypes).values({ id: slug, ...input, sort: existing.length });
+  return slug;
+}
+
+// Makes the type and opens its editor, where its criteria are added.
+export async function createPlaceType(raw: { name: string; emoji: string; color: string }) {
+  const slug = await insertPlaceType(typeFields.parse(raw));
   revalidateAll();
   redirect(`/settings/types/${slug}`);
 }
@@ -307,6 +313,94 @@ export async function deletePlaceType(typeId: string) {
   await db.delete(placeTypes).where(eq(placeTypes.id, typeId));
   revalidatePath("/", "layout");
   redirect("/settings");
+}
+
+// ---- Importing a list ------------------------------------------------------
+
+const importInput = z.object({
+  // Which type the imported places get: one that exists, or a new one.
+  type: z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("existing"), typeId: z.string().min(1) }),
+    typeFields.extend({ kind: z.literal("new") }),
+  ]),
+  rows: z
+    .array(
+      z.discriminatedUnion("kind", [
+        // A place to add.
+        z.object({
+          kind: z.literal("new"),
+          name: z.string().trim().min(1).max(120),
+          lat: z.number().min(-90).max(90),
+          lng: z.number().min(-180).max(180),
+          address: z.string().trim().max(200).nullable(),
+          source: z.enum(["google", "photon", "manual"]),
+          googlePlaceId: z.string().max(300).nullable(),
+          osmId: z.string().max(40).nullable(),
+          notes: z.string().max(5000).nullable(),
+        }),
+        // A place already saved: it only gets the type, and the note if it
+        // had none.
+        z.object({
+          kind: z.literal("existing"),
+          placeId: z.string().min(1),
+          notes: z.string().max(5000).nullable(),
+        }),
+      ]),
+    )
+    .min(1)
+    .max(500),
+});
+
+export type ImportInput = z.input<typeof importInput>;
+
+// Saves the rows accepted on the import page, all in one transaction.
+export async function importPlaces(raw: ImportInput): Promise<{ typeId: string; created: number; tagged: number }> {
+  const input = importInput.parse(raw);
+  const newType = input.type.kind === "new" ? input.type : null;
+  let typeId = input.type.kind === "existing" ? input.type.typeId : "";
+  if (!newType) {
+    const [t] = await db.select({ id: placeTypes.id }).from(placeTypes).where(eq(placeTypes.id, typeId));
+    if (!t) throw new Error("That type no longer exists.");
+  }
+
+  const existingIds = input.rows.flatMap((r) => (r.kind === "existing" ? [r.placeId] : []));
+  const found = existingIds.length
+    ? await db.select({ id: places.id, notes: places.notes }).from(places).where(inArray(places.id, existingIds))
+    : [];
+  const notesById = new Map(found.map((p) => [p.id, p.notes]));
+
+  let created = 0;
+  let tagged = 0;
+  await db.transaction(async (tx) => {
+    if (newType) typeId = await insertPlaceType({ name: newType.name, emoji: newType.emoji, color: newType.color }, tx);
+    for (const row of input.rows) {
+      if (row.kind === "new") {
+        const placeId = id();
+        await tx.insert(places).values({
+          id: placeId,
+          name: row.name,
+          lat: row.lat,
+          lng: row.lng,
+          address: row.address,
+          notes: row.notes,
+          source: row.source,
+          osmId: row.osmId,
+          googlePlaceId: row.googlePlaceId,
+        });
+        await tx.insert(placeTypeTags).values({ placeId, typeId });
+        created++;
+      } else {
+        if (!notesById.has(row.placeId)) continue; // deleted since the page loaded
+        await tx.insert(placeTypeTags).values({ placeId: row.placeId, typeId }).onConflictDoNothing();
+        if (row.notes && !notesById.get(row.placeId)) {
+          await tx.update(places).set({ notes: row.notes, updatedAt: new Date() }).where(eq(places.id, row.placeId));
+        }
+        tagged++;
+      }
+    }
+  });
+  revalidatePath("/", "layout");
+  return { typeId, created, tagged };
 }
 
 // ---- Google Maps link and the Chrome extension ------------------------------

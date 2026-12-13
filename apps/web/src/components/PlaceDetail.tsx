@@ -246,7 +246,7 @@ export function PlaceDetail({ place, types, origins, settings }: Props) {
                   </Link>
                 </div>
                 <ScoreBar score={s?.score} />
-                {ty.criteria.length === 0 && <p className="text-sm text-ink-3">This type has no criteria yet. Add some in Settings.</p>}
+                {ty.criteria.length === 0 && <p className="text-sm text-ink-3">Nothing to rate for this type. To score places in it, add criteria in Settings.</p>}
                 <ul className="space-y-3">
                   {ty.criteria.map((c) => {
                     const v = ratingMap[c.id];

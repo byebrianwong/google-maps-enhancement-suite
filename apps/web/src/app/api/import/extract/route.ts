@@ -1,7 +1,10 @@
+import { checkApiUser } from "@/lib/auth";
 import { extractErrorMessage, extractPlaces, MAX_IMPORT_CHARS } from "@/lib/importing/extract";
 
 // Reads pasted text and returns the places in it. See lib/importing/extract.ts.
 export async function POST(req: Request) {
+  const denied = await checkApiUser();
+  if (denied) return denied;
   let text = "";
   try {
     const body = (await req.json()) as { text?: unknown };

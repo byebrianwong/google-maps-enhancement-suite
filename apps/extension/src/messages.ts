@@ -24,6 +24,7 @@ export type ListTurn = { list: SavedList; position: number; count: number };
 export type Request =
   | { type: "getConfig" }
   | { type: "setConfig"; config: Config }
+  | { type: "connect"; appUrl: string }
   | { type: "getPlaces" }
   | { type: "link"; body: ExtLinkRequest }
   | { type: "create"; body: ExtCreateRequest }
@@ -39,6 +40,7 @@ export type ApiResult<T> = { ok: true; data: T } | { ok: false; status: number; 
 type Responses = {
   getConfig: Config;
   setConfig: Config;
+  connect: { ok: true } | { ok: false; error: string };
   getPlaces: ApiResult<ExtPlacesResponse>;
   link: ApiResult<ExtPlaceResponse>;
   create: ApiResult<ExtPlaceResponse>;

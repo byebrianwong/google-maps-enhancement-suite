@@ -1,26 +1,12 @@
 {
   "version": "7",
-  "dialect": "sqlite",
+  "dialect": "postgresql",
   "entries": [
     {
       "idx": 0,
-      "version": "6",
-      "when": 1790319068684,
-      "tag": "0000_petite_nehzno",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "6",
-      "when": 1791065048633,
-      "tag": "0001_low_rockslide",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "6",
-      "when": 1791097810287,
-      "tag": "0002_thick_argent",
+      "version": "7",
+      "when": 1796554954545,
+      "tag": "0000_init_postgres",
       "breakpoints": true
     }
   ]

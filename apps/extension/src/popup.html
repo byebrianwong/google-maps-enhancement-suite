@@ -9,11 +9,19 @@
     <main>
       <h1>Enhancement Suite for Google Maps</h1>
       <h2>🌙 Park Picker</h2>
-      <p class="muted">Copy these two values from the Settings page of the Park Picker web app.</p>
+      <p class="muted">
+        Enter the address of your Park Picker web app and press Connect. It opens the app, where you sign in and press
+        Connect again.
+      </p>
       <label>App URL <input id="appUrl" type="url" spellcheck="false" placeholder="http://localhost:3000" /></label>
-      <label>Token <input id="token" type="text" spellcheck="false" autocomplete="off" class="mono" /></label>
-      <button id="save" type="button">Save and test</button>
+      <button id="connect" type="button">Connect</button>
       <p id="status" role="status"></p>
+      <details id="pasteToken">
+        <summary>Or paste a token</summary>
+        <p class="muted">Make one on the Settings page of the web app, under Chrome extension.</p>
+        <label>Token <input id="token" type="text" spellcheck="false" autocomplete="off" class="mono" /></label>
+        <button id="save" type="button">Save and test</button>
+      </details>
       <h2>Your Google Maps lists</h2>
       <p id="listsHint" class="muted"></p>
       <ul id="lists"></ul>

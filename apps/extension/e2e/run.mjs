@@ -66,6 +66,10 @@ const env = {
   ...process.env,
   DATABASE_URL,
   DATABASE_MIGRATION_URL: "",
+  // One connection for the app. PGlite has a single session, so two queries
+  // sent at once on two connections mix up ("unnamed prepared statement
+  // does not exist") and a request fails. Real Postgres doesn't do this.
+  DATABASE_POOL_MAX: "1",
   NEXT_PUBLIC_SUPABASE_URL: "",
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "",
   NEXT_DIST_DIR: ".next-e2e",

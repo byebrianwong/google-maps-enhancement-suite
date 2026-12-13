@@ -517,15 +517,22 @@ function main() {
     // A place the app knew only by its Places id now has Google's feature
     // id in the address bar: link it, so the list can be matched by id.
     if (outcome.kind !== "problem" && ref?.fid && !turn.item.fid) {
-      await send({
-        type: "link",
-        body: {
-          placeId: turn.item.placeId,
-          googleFid: ref.fid,
-          googleName: ref.name,
-          googlePlaceId: ref.placeId ?? turn.item.googlePlaceId,
-        },
-      }).catch(() => {});
+      const link = () =>
+        send({
+          type: "link",
+          body: {
+            placeId: turn.item.placeId,
+            googleFid: ref.fid,
+            googleName: ref.name,
+            googlePlaceId: ref.placeId ?? turn.item.googlePlaceId,
+          },
+        }).catch(() => null);
+      // Try once more if it fails. After that, let it go: the place is in
+      // the list either way, and the next run finds it there by name.
+      if (!(await link())?.ok) {
+        await new Promise((r) => setTimeout(r, 1000));
+        await link();
+      }
     }
     if (turn.pauseMs > 0 && !state.addStop) {
       setAdding(turn.batchPause ? `Pausing ${Math.round(turn.pauseMs / 1000)} s after ${turn.position} places…` : "Next place…");

@@ -35,7 +35,19 @@ export function isAllowedEmail(email: string | null | undefined): boolean {
 
 // Where to go after signing in. Only paths inside this app are accepted, so
 // a link can't send you to another site after you sign in.
+//
+// Checking for a leading "//" is not enough. Browsers drop tabs and newlines
+// from an address and read a backslash as "/", so "/<tab>/evil.example" also leads
+// to another site. This reads the path the way a browser does, then checks
+// that it stays here.
 export function safeNext(next: string | null | undefined): string {
-  if (!next || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) return "/";
-  return next;
+  if (!next || !next.startsWith("/")) return "/";
+  const here = "http://app.invalid";
+  try {
+    const url = new URL(next, here);
+    if (url.origin !== here || url.pathname.startsWith("//")) return "/";
+    return url.pathname + url.search + url.hash;
+  } catch {
+    return "/";
+  }
 }

@@ -1,6 +1,6 @@
 // End-to-end test for the extension, on real Google Maps pages.
 //
-// It starts the web app on port 3100 with its own throwaway database (your
+// It starts the web app on a free port with its own throwaway database (your
 // real data is never touched), loads the built extension into Playwright's
 // Chromium, and checks: settings popup, connecting from the popup, matching
 // and linking a place,
@@ -21,6 +21,7 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { createServer } from "node:net";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -36,9 +37,23 @@ const distDir = path.join(extDir, "dist");
 const webDir = path.resolve(extDir, "../web");
 const work = path.join(extDir, ".e2e");
 const shots = process.env.E2E_SHOTS ?? path.join(work, "shots");
-const PORT = 3100;
+
+// A port nothing is using. Fixed ports let two copies of this test, run from
+// different worktrees, collide: the second would test the first one's app.
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const probe = createServer();
+    probe.on("error", reject);
+    probe.listen(0, () => {
+      const { port } = probe.address();
+      probe.close(() => resolve(port));
+    });
+  });
+}
+
+const PORT = await freePort();
 const APP = `http://localhost:${PORT}`;
-const PG_PORT = 54329;
+const PG_PORT = await freePort();
 const DATABASE_URL = `postgres://postgres:postgres@127.0.0.1:${PG_PORT}/postgres`;
 const TOKEN = "e2e-test-token";
 // NEXT_DIST_DIR gives this server its own build folder, so it can run while
@@ -152,9 +167,11 @@ function run(cmd, args, opts) {
   });
 }
 
-async function waitForServer(url, ms) {
+async function waitForServer(url, ms, proc) {
   const end = Date.now() + ms;
   while (Date.now() < end) {
+    // Without this, another program on the same port would pass for our server.
+    if (proc.exitCode !== null || proc.signalCode !== null) throw new Error("The web app stopped before it was ready");
     try {
       await fetch(url);
       return;
@@ -221,7 +238,7 @@ try {
   server.on("exit", (code) => {
     if (code) console.error(`web app exited ${code}:\n${serverLog}`);
   });
-  await waitForServer(`${APP}/api/ext/places`, 90_000);
+  await waitForServer(`${APP}/api/ext/places`, 90_000, server);
   const denied = await fetch(`${APP}/api/ext/places`);
   check("API refuses requests without the token", denied.status === 401, `HTTP ${denied.status}`);
   const allowed = await fetch(`${APP}/api/ext/places`, { headers: { Authorization: `Bearer ${TOKEN}` } });

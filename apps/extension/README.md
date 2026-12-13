@@ -135,7 +135,7 @@ below it is kept. The panel refuses to fill Google's search box.
 npm run test:e2e
 ```
 
-This starts the web app on port 3100 with a throwaway database, loads the
+This starts the web app on a free port with a throwaway database, loads the
 extension into Playwright's Chromium, and checks linking, adding, filling
 (for all types and for one type's list) and the settings popup on real
 Google Maps pages. It then updates whole lists on stand-in list pages

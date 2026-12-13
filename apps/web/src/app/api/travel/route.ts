@@ -4,6 +4,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { origins, places } from "@/db/schema";
 import { getTravelTimes, providerLabel } from "@/lib/routing";
+import { checkApiUser } from "@/lib/auth";
 
 const body = z.object({
   originId: z.string().optional(),
@@ -15,6 +16,8 @@ const body = z.object({
 
 // POST { originId | origin:{lat,lng}, mode, placeIds? } -> one-way times.
 export async function POST(req: NextRequest) {
+  const denied = await checkApiUser();
+  if (denied) return denied;
   const parsed = body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "bad request" }, { status: 400 });
   const { originId, mode, placeIds, force } = parsed.data;

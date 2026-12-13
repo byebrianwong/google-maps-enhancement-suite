@@ -41,7 +41,7 @@ export async function getPlaces(types?: TypeWithCriteria[]): Promise<PlaceSummar
   const visitAgg = await db
     .select({
       placeId: visits.placeId,
-      last: sql<number>`max(${visits.visitedAt})`,
+      last: sql<Date | string | null>`max(${visits.visitedAt})`,
       count: sql<number>`count(*)`,
     })
     .from(visits)
@@ -60,7 +60,7 @@ export async function getPlaces(types?: TypeWithCriteria[]): Promise<PlaceSummar
       typeIds,
       ratingMap,
       scores,
-      lastVisitAt: v?.last ? Number(v.last) : null,
+      lastVisitAt: v?.last ? new Date(v.last).getTime() : null,
       visitCount: v?.count ? Number(v.count) : 0,
     };
   });

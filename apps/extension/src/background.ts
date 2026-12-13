@@ -1,6 +1,7 @@
 import { sameName, type ExtPlacesResponse } from "@repo/core";
 import { handleAddMessage, onTabClosed } from "./add-run";
 import type { ListSummary } from "./bulk";
+import { listenForConnect, startConnect } from "./connect";
 import { DEFAULT_CONFIG, type ApiResult, type Config, type ListTurn, type Request, type SavedList } from "./messages";
 
 const LISTS_KEY = "lists"; // in chrome.storage.local: SavedList by type id
@@ -18,7 +19,7 @@ async function getConfig(): Promise<Config> {
 async function api<T>(path: string, init?: { method?: string; body?: unknown }): Promise<ApiResult<T>> {
   const config = await getConfig();
   if (!config.token) {
-    return { ok: false, status: 0, error: "No token yet. Click the extension icon and paste the token from the app's Settings page." };
+    return { ok: false, status: 0, error: "Not connected yet. Click the extension's icon and press Connect." };
   }
   let res: Response;
   try {
@@ -89,6 +90,8 @@ async function handle(req: Request, sender: chrome.runtime.MessageSender): Promi
       await chrome.storage.local.set({ config });
       return config;
     }
+    case "connect":
+      return startConnect(req.appUrl);
     case "getPlaces":
       return api("/api/ext/places");
     case "link":
@@ -125,6 +128,9 @@ chrome.runtime.onMessage.addListener((req: Request, sender, sendResponse) => {
   handle(req, sender).then(sendResponse, (err: Error) => sendResponse({ ok: false, status: 0, error: err.message }));
   return true; // the answer comes later
 });
+
+// "Connect" in the popup finishes in a tab of the web app. See connect.ts.
+listenForConnect();
 
 // The keyboard shortcut. Chrome delivers it here, so pass it to the page.
 chrome.commands.onCommand.addListener(async (command) => {

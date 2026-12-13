@@ -1,9 +1,12 @@
-import { db } from "./index";
+import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
+import * as schema from "./schema";
 import { criteria, placeTypes, settings } from "./schema";
+
+export type SeedDb = PostgresJsDatabase<typeof schema>;
 
 // Idempotent. Inserts the two starter place types and their criteria if
 // missing, and default settings. Never overwrites user edits.
-export async function seed() {
+export async function seed(db: SeedDb) {
   const types = [
     { id: "dog", name: "Dog park", emoji: "🐕", color: "#2f855a", sort: 0 },
     { id: "baby", name: "Baby park", emoji: "👶", color: "#d69e2e", sort: 1 },

@@ -14,10 +14,12 @@
     "@repo/core": "*"
   },
   "devDependencies": {
-    "@libsql/client": "^0.18.0",
+    "@electric-sql/pglite": "0.6.1",
+    "@electric-sql/pglite-socket": "0.3.1",
     "@types/chrome": "^0.3.4",
     "esbuild": "^0.25.12",
     "playwright-core": "^1.63.0",
+    "postgres": "3.4.10",
     "typescript": "^5.9.3"
   }
 }

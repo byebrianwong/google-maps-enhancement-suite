@@ -30,7 +30,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
-import postgres from "postgres";
 import { chromium } from "playwright-core";
 import { fakeListPage, fakePlacePage } from "./fake-list.mjs";
 
@@ -77,21 +76,20 @@ const env = {
 };
 
 // The test's own handle on the database. execute() takes "?" placeholders,
-// like the test used before the app moved to Postgres.
-function connectDb() {
-  const sql = postgres(DATABASE_URL, { max: 1, onnotice: () => {} });
-  // pglite-socket ignores connection-time settings, so set the schema here.
+// like the test used before the app moved to Postgres. It asks PGlite
+// directly, not through the port the app uses: PGlite has a single session,
+// so a query sent on a second connection at the same moment as one of the
+// app's makes the app's fail.
+async function connectDb(pg) {
   // The app always names the schema itself, so this doesn't affect it.
-  const ready = sql`set search_path to park_picker`;
+  await pg.exec("set search_path to park_picker");
   return {
     async execute(query) {
-      await ready;
       const { sql: text, args = [] } = typeof query === "string" ? { sql: query } : query;
       let n = 0;
-      const rows = await sql.unsafe(text.replace(/\?/g, () => `$${++n}`), args);
+      const { rows } = await pg.query(text.replace(/\?/g, () => `$${++n}`), args);
       return { rows };
     },
-    end: () => sql.end(),
   };
 }
 
@@ -237,7 +235,7 @@ try {
   pgServer = new PGLiteSocketServer({ db: pg, host: "127.0.0.1", port: PG_PORT, maxConnections: 20 });
   await pgServer.start();
   await run("npm", ["run", "setup"], { cwd: webDir, env });
-  db = connectDb();
+  db = await connectDb(pg);
   await db.execute({
     sql: "insert into extension_tokens (id, email, label, token_hash) values ('t-e2e', 'local', 'e2e', ?)",
     args: [createHash("sha256").update(TOKEN).digest("hex")],
@@ -434,8 +432,35 @@ try {
   await page.waitForTimeout(1500);
   await page.screenshot({ path: path.join(shots, "5-not-saved.png") });
   await panel.getByRole("button", { name: "👶 Baby park" }).click(); // leave only Dog park selected
+  // The panel starts reloading its places, and the answer (without this
+  // place) only arrives after the place is added.
+  await worker.evaluate(() => {
+    const realFetch = self.fetch;
+    self.heldAnswer = "none";
+    self.fetch = async (url, init) => {
+      const res = await realFetch(url, init);
+      if (self.heldAnswer === "none" && (init?.method ?? "GET") === "GET" && String(url).includes("/api/ext/places")) {
+        self.heldAnswer = "held";
+        await new Promise((r) => setTimeout(r, 3000));
+        self.heldAnswer = "sent";
+        self.fetch = realFetch;
+      }
+      return res;
+    };
+  });
+  await panel.getByRole("button", { name: "Reload ratings from the app" }).click();
   await panel.getByRole("button", { name: "Add to Park Picker" }).click();
   await panel.getByRole("button", { name: "Fill note" }).waitFor({ timeout: 10_000 });
+  const heldWhenAdded = await worker.evaluate(() => self.heldAnswer);
+  for (let i = 0; i < 50 && (await worker.evaluate(() => self.heldAnswer)) !== "sent"; i++) await page.waitForTimeout(100);
+  await page.waitForTimeout(500);
+  check(
+    "a late reload doesn't bring back the Add button",
+    heldWhenAdded === "held" &&
+      (await panel.getByRole("button", { name: "Add to Park Picker" }).count()) === 0 &&
+      (await panel.getByRole("button", { name: "Fill note" }).count()) === 1,
+    `reload was ${heldWhenAdded} when the place was added`,
+  );
   const created = await placeRow(db, "google_fid = ?", [CORONA_FID]);
   check("Add creates the place, linked to Google", created?.name === "Corona Heights Dog Run" && created?.source === "google");
   const tags = await db.execute({ sql: "select type_id from place_type_tags where place_id = ?", args: [created?.id ?? ""] });
@@ -444,6 +469,44 @@ try {
   check("a list for a type the place doesn't have says so", (await panel.innerText()).includes("isn't a Baby park in Park Picker"));
   await panel.getByRole("button", { name: "All types" }).click();
   await page.screenshot({ path: path.join(shots, "6-added.png") });
+
+  // 7b. The app stores a Google place once, however often it is asked to.
+  const addPlace = async (body) => {
+    const res = await fetch(`${APP}/api/ext/places`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${TOKEN}` },
+      body: JSON.stringify(body),
+    });
+    return { status: res.status, place: (await res.json()).place };
+  };
+  const coronaAgain = await addPlace({ name: "Corona Heights Dog Run", lat: 37.7651, lng: -122.4387, typeIds: ["dog"], googleFid: CORONA_FID });
+  const coronaRows = await db.execute({ sql: "select id from places where google_fid = ?", args: [CORONA_FID] });
+  check(
+    "adding a Google place again gives back the saved one",
+    coronaAgain.status === 200 && coronaAgain.place?.id === created?.id && coronaRows.rows.length === 1,
+    `HTTP ${coronaAgain.status}, ${coronaRows.rows.length} saved`,
+  );
+  const TWICE_FID = "0x808f7ec00000000c:0x2c1ce";
+  const twice = { name: "Twice Park", lat: 37.76, lng: -122.44, googleFid: TWICE_FID };
+  const both = await Promise.all([addPlace({ ...twice, typeIds: ["dog"] }), addPlace({ ...twice, typeIds: ["baby"] })]);
+  const twiceRows = await db.execute({ sql: "select id from places where google_fid = ?", args: [TWICE_FID] });
+  const twiceTypes = await db.execute({ sql: "select type_id from place_type_tags where place_id = ? order by type_id", args: [twiceRows.rows[0]?.id ?? ""] });
+  check(
+    "two requests for one place save it once, with both types",
+    twiceRows.rows.length === 1 && twiceTypes.rows.map((r) => r.type_id).join(",") === "baby,dog",
+    `HTTP ${both.map((r) => r.status).join(" and ")}, ${twiceRows.rows.length} saved`,
+  );
+  // A place imported with only a Places id gets linked, not added again.
+  await db.execute({
+    sql: "insert into places (id, name, lat, lng, source, google_place_id, created_at, updated_at) values ('p-import', 'Import Park', 37.76, -122.44, 'google', 'ChIJE2eImport', ?, ?)",
+    args: [now, now],
+  });
+  const IMPORT_FID = "0x808f7ed00000000d:0x1330";
+  const imported = await addPlace({ name: "Import Park", lat: 37.76, lng: -122.44, typeIds: ["dog"], googleFid: IMPORT_FID, googlePlaceId: "ChIJE2eImport" });
+  const importRow = await placeRow(db, "id = 'p-import'", []);
+  check("a place imported with the same Places id is linked, not added again", imported.place?.id === "p-import" && importRow?.google_fid === IMPORT_FID);
+  // The steps below count places, so take these out.
+  await db.execute({ sql: "delete from places where google_fid in (?, ?)", args: [TWICE_FID, IMPORT_FID] });
 
   // 8. Back to the first place: now matched by its stored link.
   await page.goto(DOLORES, { waitUntil: "domcontentloaded" });
@@ -688,7 +751,6 @@ try {
   check("test run finished without errors", false, err.message);
 } finally {
   await ctx?.close().catch(() => {});
-  await db?.end().catch(() => {});
   if (server?.pid) {
     try {
       process.kill(-server.pid, "SIGTERM");

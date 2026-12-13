@@ -173,10 +173,18 @@ function main() {
     render();
   }
 
-  async function load() {
+  // Counts places added or linked from this panel.
+  let changes = 0;
+
+  async function load(): Promise<void> {
     state.loading = true;
     render();
+    const before = changes;
     const [config, res] = await Promise.all([send({ type: "getConfig" }), send({ type: "getPlaces" })]);
+    // A place was added or linked while this was loading, so the answer may
+    // not have it. Using it would bring back the Add button for a place
+    // that was just added. Ask again instead.
+    if (changes !== before) return load();
     state.config = config;
     state.loading = false;
     if (res.ok) {
@@ -229,6 +237,7 @@ function main() {
   }
 
   function replacePlace(place: ExtPlace) {
+    changes++;
     if (!state.data) return;
     const others = state.data.places
       .filter((p) => p.id !== place.id)
@@ -260,7 +269,7 @@ function main() {
 
   async function create() {
     const ref = state.ref;
-    if (!ref || !state.data) return;
+    if (!ref || !state.data || state.busy) return;
     const typeIds = state.addTypeIds ?? state.data.types.map((t) => t.id);
     if (typeIds.length === 0) {
       setStatus("Pick at least one type.", "warn");

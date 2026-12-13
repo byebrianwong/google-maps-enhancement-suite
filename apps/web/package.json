@@ -17,6 +17,7 @@
     "db:copy-from-sqlite": "tsx scripts/copy-from-sqlite.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
     "@electric-sql/pglite": "0.6.1",
     "@next/env": "16.3.6",
     "@repo/core": "*",

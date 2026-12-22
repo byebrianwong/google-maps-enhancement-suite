@@ -40,5 +40,8 @@ Rules:
   `apps/extension/src/list-page.ts`, and it goes by roles, aria labels,
   headings and button text. Keep any new dependency on Google's page in
   that file.
+- A real list has no Done button. Google saves a note by itself half a
+  second after its text changes, so filling a note is saving it. Never try
+  code on a person's real lists unless they said which list to use.
 - Before finishing: `npm run typecheck`, `npm test`, `npm run lint`, and
   for extension changes `npm run test:e2e`.

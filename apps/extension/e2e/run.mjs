@@ -114,11 +114,12 @@ const LAFAYETTE = placeUrl("Lafayette Park", LAFAYETTE_FID, 37.7916, -122.4277);
 const GOLDEN_GATE = placeUrl("Golden Gate Park", "0x80858700000000a4:0x66a7", 37.7694, -122.4862);
 const DOG_LIST_URL = "https://www.google.com/maps/@37.77,-122.44,13z/data=!4m3!11m2!2sE2eDogParks!3e3";
 const BABY_LIST_URL = "https://www.google.com/maps/@37.78,-122.43,13z/data=!4m3!11m2!2sE2eBabyPark!3e3";
+const SAVE_FAILS_LIST_URL = "https://www.google.com/maps/@37.76,-122.43,13z/data=!4m3!11m2!2sE2eSaveFails!3e3";
 const FAKE_LISTS = {
   E2eDogParks: {
     id: "E2eDogParks",
     title: "Dog parks",
-    variant: "inline",
+    openPlace: "beside",
     items: [
       { name: "Mission Dolores Park", url: DOLORES, note: "Bring water." },
       { name: "Corona Heights Dog Run", url: CORONA },
@@ -130,11 +131,22 @@ const FAKE_LISTS = {
   E2eBabyPark: {
     id: "E2eBabyPark",
     title: "Baby park",
-    variant: "button",
+    openPlace: "replace",
     items: [
       { name: "Mission Dolores Park", url: DOLORES },
       { name: "Lafayette Park", url: LAFAYETTE, note: "Shady benches by the playground." },
       { name: "Duboce Park", url: DUBOCE },
+    ],
+  },
+  // The second place's note never saves, while "Saved" is still showing
+  // from the first.
+  E2eSaveFails: {
+    id: "E2eSaveFails",
+    title: "Weekend ideas",
+    openPlace: "beside",
+    items: [
+      { name: "Mission Dolores Park", url: DOLORES },
+      { name: "Corona Heights Dog Run", url: CORONA, saveFails: true },
     ],
   },
 };
@@ -588,15 +600,14 @@ try {
   const remembered = await worker.evaluate(async () => (await chrome.storage.local.get("lists")).lists);
   check("the list is remembered for Update all lists", remembered?.dog?.url === "https://www.google.com/maps/@37.77,-122.44,13z/data=!4m3!11m2!2sE2eDogParks!3e3");
 
-  // 11. A list where each note is behind an "Add note" or "Edit note"
-  //     button, and opening a place hides the list until Back is pressed.
+  // 11. A list where opening a place hides the list until Back is pressed.
   await page.goto(BABY_LIST_URL, { waitUntil: "domcontentloaded" });
   await panel.getByRole("button", { name: "Update all notes in this list" }).click({ timeout: 20_000 });
   await summaryOf(page, "Baby park").waitFor({ timeout: 90_000 });
   const babySummary = await summaryOf(page, "Baby park").innerText();
   const babyNotes = await fakeNotes("E2eBabyPark");
   check(
-    "fills notes behind Add note and Edit note buttons",
+    "fills empty notes and notes with text in them",
     babyNotes["Mission Dolores Park"]?.startsWith("👶 🌕🌕🌕🌑🌑 3.0\nStroller paths 3/5\n🌙 Park Picker") &&
       babyNotes["Lafayette Park"]?.startsWith("👶 🌕") &&
       babyNotes["Lafayette Park"]?.endsWith("\nShady benches by the playground.") &&
@@ -605,6 +616,19 @@ try {
   );
   check("comes back to the list after opening a place", /3 updated\./.test(babySummary) && babySummary.includes("Linked to the app: Lafayette Park"), babySummary.replace(/\n/g, " | "));
   await page.screenshot({ path: path.join(shots, "9-baby-list.png") });
+
+  // 11b. A note Google doesn't save is reported, even with "Saved" still
+  //      showing from the note before it.
+  await page.goto(SAVE_FAILS_LIST_URL, { waitUntil: "domcontentloaded" });
+  await panel.getByRole("button", { name: "Update all notes in this list" }).click({ timeout: 20_000 });
+  await summaryOf(page, "Weekend ideas").waitFor({ timeout: 90_000 });
+  const failSummary = await summaryOf(page, "Weekend ideas").innerText();
+  const failNotes = await fakeNotes("E2eSaveFails");
+  check(
+    "a note Google didn't save is reported, not counted as updated",
+    /1 updated, 1 skipped/.test(failSummary) && /Corona Heights Dog Run: .*didn't see Google save it/.test(failSummary) && Object.keys(failNotes).join() === "Mission Dolores Park",
+    failSummary.replace(/\n/g, " | "),
+  );
 
   // 12. Update all lists, from the popup: each remembered list in turn.
   await page.evaluate(() => localStorage.removeItem("fakeList:E2eDogParks"));

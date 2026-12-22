@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Enhancement Suite for Google Maps, the Chrome extension. Shows Park Picker ratings on Google Maps and fills them into the notes on your Google Maps lists.",
+  "description": "Enhancement Suite for Google Maps, the Chrome extension. Shows your ratings from the web app on Google Maps and fills them into the notes on your Google Maps lists.",
   "scripts": {
     "build": "node build.mjs",
     "dev": "node build.mjs --watch",

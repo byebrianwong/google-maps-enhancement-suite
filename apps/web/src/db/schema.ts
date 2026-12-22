@@ -9,17 +9,17 @@ import {
   timestamp,
 } from "drizzle-orm/pg-core";
 
-// Every table lives in its own Postgres schema, "park_picker". The hosted
-// database is a Supabase project shared with other apps, and the schema
-// keeps this app's tables apart from theirs. Locally the same schema is used
+// Every table lives in its own Postgres schema, "maps_enhancement_suite".
+// The hosted database is a Supabase project shared with other apps, and the
+// schema keeps this app's tables apart from theirs. Locally the same schema is used
 // in PGlite, so there is one set of migrations.
-export const parkPicker = pgSchema("park_picker");
+export const appSchema = pgSchema("maps_enhancement_suite");
 
 // Row-level security is turned on for every table, with no policies. The app
 // reaches the database as the table owner, which RLS does not limit. Supabase's
 // public API roles (anon, authenticated) get no rows, even if someone exposes
 // this schema to the Data API later.
-const table = parkPicker.table;
+const table = appSchema.table;
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const updatedAt = () => timestamp("updated_at", { withTimezone: true }).notNull().defaultNow();

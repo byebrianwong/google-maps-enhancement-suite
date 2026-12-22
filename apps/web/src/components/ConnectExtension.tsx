@@ -31,7 +31,7 @@ export function ConnectExtension({ state }: { state: string }) {
   if (received) {
     return (
       <p className="text-sm text-ink-2" role="status">
-        <b>Connected.</b> The extension can now reach Park Picker. You can close this tab.
+        <b>Connected.</b> The extension can now reach Maps Enhancement Suite. You can close this tab.
       </p>
     );
   }

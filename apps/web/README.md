@@ -1,4 +1,4 @@
-# Park Picker
+# Maps Enhancement Suite
 
 Rate places by what matters for a given kind of trip, and answer one question
 fast: **"I have about an hour. Which park should I go to right now?"**
@@ -199,7 +199,7 @@ whole workspace from the repo root. Set the environment variables in
 `ALLOWED_EMAILS`.
 
 `npm run build` runs migrations against the database first
-(`scripts/setup-db.ts`). The first build makes the `park_picker` schema and
+(`scripts/setup-db.ts`). The first build makes the `maps_enhancement_suite` schema and
 its tables, then adds the starter types if there are none. Every table has
 row-level security turned on with no policies. The app connects as the table
 owner, which RLS doesn't limit. Supabase's public API roles get nothing, even
@@ -229,7 +229,7 @@ src/app/connect/    where the extension's Connect button lands
 src/app/api/ext/    the API the Chrome extension calls
 src/app/api/import/ the Import page's text reading and place lookup
 src/components/     screens and the shared MapView
-drizzle/            migrations (Postgres, schema park_picker)
+drizzle/            migrations (Postgres, schema maps_enhancement_suite)
 supabase/           local Supabase for trying sign-in (not used for migrations)
 scripts/            db setup, copy from the old SQLite database, maplibre worker copy
 ```

@@ -6,7 +6,7 @@ In code, call the project "maps enhancement suite".
 
 This is an npm workspaces monorepo. Run commands from the repo root.
 
-- `apps/web`: Next.js 16 app (Park Picker). It has its own `AGENTS.md`
+- `apps/web`: Next.js 16 app (Maps Enhancement Suite). It has its own `AGENTS.md`
   about Next.js 16. Read it before changing anything in `apps/web`.
 - `apps/extension`: Chrome extension (Manifest V3), bundled with esbuild.
   No framework.
@@ -21,7 +21,7 @@ Rules:
   `src/proxy.ts` only redirects page loads; it is not the check. The
   extension's API checks its token with `checkExtensionAuth()`.
 - The database is Postgres: Supabase when `DATABASE_URL` is set, PGlite in
-  `apps/web/data/pglite` otherwise. Tables live in the `park_picker` schema.
+  `apps/web/data/pglite` otherwise. Tables live in the `maps_enhancement_suite` schema.
   After changing `apps/web/src/db/schema.ts`, run `npm run db:generate -w
   @repo/web`.
 - Put logic that both apps need in `packages/core`, with tests next to it
@@ -32,7 +32,8 @@ Rules:
 - The note text format (`packages/core/src/note.ts`) is stored inside
   people's Google Maps notes. Changing it means old notes stop being
   recognised and get a second block added. Keep `splitNote` able to read
-  the old format if you change it.
+  the old format if you change it. That includes the old app name: notes
+  from before December 2026 end with "Park Picker".
 - Google Maps page structure is not a stable interface. Do not add code
   that depends on Google's class names. For a single place, the extension
   only reads the page URL and the field the person is typing in. Updating

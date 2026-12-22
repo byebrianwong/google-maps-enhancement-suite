@@ -148,7 +148,7 @@ export async function updateListNotes(start: ListPanel, opts: ListRunOptions): P
         place = linked;
       } else {
         const near = match.nearby[0]?.place.name;
-        skip(name, near ? `not linked yet. Open it to link it, maybe to ${near}.` : "not in Park Picker");
+        skip(name, near ? `not linked yet. Open it to link it, maybe to ${near}.` : "not in Maps Enhancement Suite");
         continue;
       }
     }

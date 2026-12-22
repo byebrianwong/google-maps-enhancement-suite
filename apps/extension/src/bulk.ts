@@ -7,8 +7,8 @@
 //    neither works, open the place to read its id from the address bar,
 //    and link it if it matches a saved place as strongly as the panel's
 //    "Looks like…" suggestion does. Otherwise skip it.
-// 2. Write its note, keeping the person's own text below ours, and press
-//    Done. A note that already says the same is left alone.
+// 2. Write its note, keeping the person's own text below ours, and wait for
+//    Google to save it. A note that already says the same is left alone.
 //
 // How the list page is read and clicked is in list-page.ts.
 

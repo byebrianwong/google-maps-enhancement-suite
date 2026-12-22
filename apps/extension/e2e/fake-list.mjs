@@ -2,16 +2,23 @@
 //
 // The real list page only exists when signed in, so the test serves this
 // page at a Google Maps address instead, and the extension runs on it as it
-// would on the real one. It is built only from what list-page.ts relies on
-// (a role="main" panel, place buttons, note boxes, Done buttons), with
-// class names that mean nothing, like Google's. Two variants cover the two
-// ways the real page might behave:
+// would on the real one. It has what list-page.ts relies on, with class
+// names that mean nothing, like Google's.
 //
-//   "inline": every note is a text box. Focusing it shows Cancel and Done.
-//             Opening a place shows it beside the list.
-//   "button": a note is shown as text with an "Edit note" button, or an
-//             "Add note" button. Either opens a text box with Cancel and
-//             Done. Opening a place replaces the list until you press Back.
+// Notes work as they do on a real list (checked signed in, December 2026):
+// each place has a text box labelled "Note", hidden behind an "Add note"
+// button while it is empty. There is no Done button. Half a second after the
+// text changes, a line at the bottom of the list says "Saving…", and then
+// "Saved" for a few seconds. A hidden message for screen readers keeps
+// saying "Saved" all along, and so does a button in the left menu. The list's
+// description is a text box too.
+//
+// `openPlace` is what opening a place does: "beside" shows it next to the
+// list, as the real page does in a wide window. "replace" shows it in place
+// of the list until you press Back, in case a narrow window does that (not
+// checked).
+//
+// An item with `saveFails` never gets saved, and the page doesn't say so.
 //
 // Saved notes are kept in localStorage under "fakeList:<id>", and every
 // save is counted in "fakeListSaves:<id>", so the test can check them and
@@ -21,8 +28,8 @@
 // button and the menu of lists it opens. A place saved to a list from there
 // is added to "fakeListAdded:<list title>", and the list page shows it.
 
-export function fakeListPage({ id, title, variant, items }) {
-  const config = JSON.stringify({ id, title, variant, items });
+export function fakeListPage({ id, title, openPlace, items }) {
+  const config = JSON.stringify({ id, title, openPlace, items });
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>${title} - Google Maps</title>
 <style>
@@ -33,10 +40,11 @@ export function fakeListPage({ id, title, variant, items }) {
   .k3 img { width: 64px; height: 64px; background: #9c9; border-radius: 8px; }
   .k4 { padding: 0 12px 12px 88px; }
   .k4 textarea { width: 100%; box-sizing: border-box; font: inherit; }
-  .k5 { white-space: pre-wrap; }
+  .k5 { position: sticky; bottom: 0; margin: 0; padding: 12px; background: #fff; }
   .k6 { height: 520px; } /* tall enough that the list scrolls, so later places load on scroll */
 </style></head>
 <body>
+<button>Saved</button>
 <div class="k1" id="scroller"><div role="main" aria-label="${title}" id="list"></div></div>
 <script>
 const config = ${config};
@@ -63,10 +71,33 @@ function h(tag, attrs = {}, children = []) {
 const list = document.getElementById("list");
 const scroller = document.getElementById("scroller");
 list.append(
-  h("div", { class: "k6" }, [h("h1", {}, config.title), h("div", {}, "Private · " + config.items.length + " places"), h("button", {}, "Share")]),
+  h("div", { class: "k6" }, [
+    h("h1", {}, config.title),
+    h("div", {}, "Private · " + config.items.length + " places"),
+    h("textarea", { "aria-label": "List description", maxlength: "400" }),
+    h("button", {}, "Share"),
+  ]),
 );
 const rows = h("div");
-list.append(rows);
+const saveLine = h("p", { class: "k5", hidden: "" }, h("span", {}, "Saved"));
+list.append(rows, saveLine, h("div", { "aria-live": "polite", style: "position: absolute; left: -9999px" }, "Saved"));
+
+// Saves a note the way Google does, shortly after typing stops.
+let hideLine;
+function saveSoon(item, box) {
+  clearTimeout(item.timer);
+  item.timer = setTimeout(() => {
+    if (item.saveFails) return;
+    clearTimeout(hideLine);
+    saveLine.firstChild.textContent = "Saving…";
+    saveLine.hidden = false;
+    setTimeout(() => {
+      save(item, box.value);
+      saveLine.firstChild.textContent = "Saved";
+      hideLine = setTimeout(() => (saveLine.hidden = true), 6000);
+    }, 500);
+  }, 500);
+}
 
 // Like Google, the list shows a few places and adds more as you scroll.
 let shown = 0;
@@ -88,37 +119,12 @@ function card(item) {
 }
 
 function itemRows(item) {
-  if (config.variant === "inline") {
-    const box = h("textarea", { "aria-label": "Note", placeholder: "Add note", rows: "2" });
-    box.value = noteOf(item);
-    const actions = h("div", { hidden: "" }, [
-      h("button", { onclick: () => { box.value = noteOf(item); actions.hidden = true; box.blur(); } }, "Cancel"),
-      h("button", { onclick: () => { save(item, box.value); actions.hidden = true; box.blur(); } }, "Done"),
-    ]);
-    box.addEventListener("focus", () => (actions.hidden = false));
-    return [h("div", {}, [card(item), h("button", { "aria-label": "Remove from list" }, "✕")]), h("div", { class: "k4" }, [box, actions])];
-  }
-  const area = h("div", { class: "k4" });
-  function showNote() {
-    const note = noteOf(item);
-    area.replaceChildren(
-      ...(note
-        ? [h("div", { class: "k5" }, note), h("button", { "aria-label": "Edit note", onclick: edit }, "✎")]
-        : [h("button", { onclick: edit }, "Add note")]),
-    );
-  }
-  function edit() {
-    const box = h("textarea", { rows: "3" });
-    box.value = noteOf(item);
-    area.replaceChildren(
-      box,
-      h("button", { onclick: showNote }, "Cancel"),
-      h("button", { onclick: () => { save(item, box.value); showNote(); } }, "Done"),
-    );
-    box.focus();
-  }
-  showNote();
-  return [h("div", {}, [card(item), area])];
+  const box = h("textarea", { "aria-label": "Note", maxlength: "4000", rows: "3", oninput: () => saveSoon(item, box) });
+  box.value = noteOf(item);
+  const addNote = h("button", { "aria-label": "Add note", onclick: () => { addNote.hidden = true; box.hidden = false; box.focus(); } }, "+ Note");
+  addNote.hidden = box.value !== "";
+  box.hidden = box.value === "";
+  return [h("div", {}, [card(item), addNote, h("button", { "aria-label": "Delete" }, "✕")]), h("div", { class: "k4" }, box)];
 }
 
 // Opening a place changes the address the way Google Maps does, without
@@ -128,10 +134,10 @@ function openPlace(item) {
   history.pushState({}, "", item.url);
   placePanel?.remove();
   placePanel = h("div", { role: "main", "aria-label": item.name, class: "k2" }, [
-    config.variant === "button" ? h("button", { "aria-label": "Back", onclick: () => history.back() }, "←") : null,
+    config.openPlace === "replace" ? h("button", { "aria-label": "Back", onclick: () => history.back() }, "←") : null,
     h("h1", {}, item.name),
   ]);
-  if (config.variant === "button") scroller.style.display = "none";
+  if (config.openPlace === "replace") scroller.style.display = "none";
   document.body.append(placePanel);
 }
 addEventListener("popstate", () => {

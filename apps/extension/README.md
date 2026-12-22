@@ -62,12 +62,15 @@ rebuilds on every save.
    it's done. Chrome slows down background tabs.
 
 For each place in the list, the extension finds its place in Park Picker,
-fills in the note and presses Done. A note that already says the same is
-left alone, so running it again is quick. Places that aren't linked yet
-are opened once to read Google's id for them. They are linked if the name
-and location match as clearly as the panel's "Looks like…" suggestion.
-Anything else is skipped and listed when it's done. **Stop** stops after
-the place it is on.
+fills in the note and waits until Google Maps says it is saved. A note that
+already says the same is left alone, so running it again is quick. Places
+that aren't linked yet are opened once to read Google's id for them. They
+are linked if the name and location match as clearly as the panel's "Looks
+like…" suggestion. Anything else is skipped and listed when it's done.
+**Stop** stops after the place it is on.
+
+Google Maps puts the places whose notes changed last at the top of the
+list, so an update can change the list's order.
 
 ### Update all your lists
 
@@ -130,7 +133,9 @@ sizes ("22 places"), which only the full menu shows.
    exact note it will write.
 4. Click into the place's note in your list. Press **Fill note**, or
    **Alt+Shift+M** (change it at `chrome://extensions/shortcuts`).
-5. Press Done in Google Maps to save the note.
+
+Google Maps saves the note by itself within a second or so. There is no
+Done button. The bottom of the list says "Saving…", then "Saved".
 
 Filling again replaces only the moons block at the top. Anything you wrote
 below it is kept. The panel refuses to fill Google's search box.
@@ -148,7 +153,7 @@ below it is kept. The panel refuses to fill Google's search box.
 - `src/list-page.ts` is the only code that reads or clicks Google's pages.
   Google's class names change without notice, so it goes by what a screen
   reader sees: the side panel (`role="main"`), the place buttons, the note
-  boxes or "Add note"/"Edit note" buttons after them, and the Done button;
+  boxes or "Add note" buttons after them, and the "Saving…"/"Saved" line;
   on a place's page, the Save button, the menu of lists it opens and the
   "New list" button. If Google changes the page, this is the file to fix.
 - `src/background.ts` makes every request to the web app (`/api/ext/*`)
@@ -167,12 +172,16 @@ below it is kept. The panel refuses to fill Google's search box.
 
 ## Limits
 
-- Not yet tried on a signed-in Google Maps list. The list update was built
-  and tested against stand-in list pages (`e2e/fake-list.mjs`), because the
-  real note boxes only exist when signed in. If it can't find the notes, or
-  skips places with a reason like "found no Done button", press **Copy page
-  details** in the panel. It copies what the extension sees on the page
-  (no class names or scripts) to paste into a bug report.
+- Updating notes was tried on a signed-in Google Maps in December 2026, on
+  a private list with three places: filling empty notes, changing them,
+  keeping the person's own text, and a second run that changes nothing all
+  worked. That test ran the page code (`bulk.ts` and `list-page.ts`) in the
+  tab directly, not the whole extension. Not tried on a real list: the
+  panel, opening places to link them, and lists long enough to scroll. If
+  it can't find the notes, or skips places with a reason like "didn't see
+  Google save it", press **Copy page details** in the panel. It copies what
+  the extension sees on the page (no class names or scripts) to paste into
+  a bug report.
 - Adding places to a list was tried on a signed-in Google Maps in December
   2026, on a new list with three places: making the list, adding to it,
   "already there" on a second try, and reading the list back all worked.
@@ -183,7 +192,7 @@ below it is kept. The panel refuses to fill Google's search box.
   Save so the menu is open, and press **Copy page details**.
 - A place with a common name and no Places id may be skipped, because a
   search for its name opens a list of results or a different place.
-- It reads Google's English button labels ("Add note", "Edit note", "Done",
+- It reads Google's English button labels ("Add note", "Saving…", "Saved",
   "Save", "New list").
 - Desktop Chrome only. Chrome on phones does not run extensions. On a
   phone, use **Copy note** on the place page in the web app and paste it

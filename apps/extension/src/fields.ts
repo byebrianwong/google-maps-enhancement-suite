@@ -24,7 +24,7 @@ export function readValue(el: HTMLElement): string {
 }
 
 // Types the text into the field the way a paste would, so the page's own
-// code sees a normal edit and its Done/Save button picks it up.
+// code sees a normal edit and saves it.
 export function writeValue(el: HTMLElement, text: string) {
   el.focus();
   if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) {

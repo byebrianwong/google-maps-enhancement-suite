@@ -9,10 +9,13 @@
 // - the side panel is role="main", and its heading is the list's name
 // - each place in the list is a button showing its name and details on
 //   several lines, usually with a photo
-// - the place's note comes after that button: a text box, or a button whose
-//   label starts with "note" ("Add note", "Edit note") that opens one
-// - a note is saved with a button labelled "Done" (or "Save")
+// - the place's note comes after that button: a text box labelled "Note",
+//   or an "Add note" button that opens one while the note is empty
+// - there is no Done button. Google saves a note by itself about half a
+//   second after its text changes. A line at the bottom of the list says
+//   "Saving…", then "Saved". So filling a note is saving it
 //
+// The notes part was checked on a real list, signed in, in December 2026.
 // The button labels are Google's English ones. Every assumption about
 // Google's list page is in this file, so a change on Google's side has one
 // place to fix. describePage() copies what this file sees, for a bug report.
@@ -42,8 +45,7 @@ const CLICKABLE = 'button, [role="button"], a[href]';
 const TEXT_BOX = 'textarea, [contenteditable="true"], [contenteditable=""], [contenteditable="plaintext-only"]';
 const HEADING = 'h1, h2, h3, h4, h5, h6, [role="heading"]';
 const NOTE_LABEL = /^((add|edit)( (a|your))? )?notes?\b/i;
-const DONE_LABEL = /^(done|save)$/i;
-const CANCEL_LABEL = /^cancel$/i;
+const SAVE_LINE = /^\s*(saving|saved)\W*$/i;
 const BACK_LABEL = /^back$/i;
 
 export const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -158,8 +160,9 @@ function noteControls(root: HTMLElement): HTMLElement[] {
   const found: HTMLElement[] = [];
   for (const el of root.querySelectorAll<HTMLElement>(`${TEXT_BOX}, ${CLICKABLE}`)) {
     if (found.at(-1)?.contains(el)) continue;
-    const ok = el.matches(TEXT_BOX) ? el.checkVisibility() : NOTE_LABEL.test(labelOf(el)) && visible(el);
-    if (ok) found.push(el);
+    // The list's description is a text box too, so the label has to match.
+    if (!NOTE_LABEL.test(labelOf(el))) continue;
+    if (el.matches(TEXT_BOX) ? el.checkVisibility() : visible(el)) found.push(el);
   }
   return found;
 }
@@ -256,7 +259,7 @@ export async function backToList(panel: ListPanel): Promise<ListPanel | null> {
 export type NoteOutcome = "updated" | "unchanged" | { problem: string };
 
 // Puts `block` at the top of the place's note, keeping the person's own text
-// below it, and presses Done.
+// below it, and waits for Google to save it.
 export async function updateNote(panel: ListPanel, item: ListItem, index: number, block: string): Promise<NoteOutcome> {
   if (noteHas(panel, item, block)) return "unchanged";
   const field = await openNote(panel, item);
@@ -265,23 +268,61 @@ export async function updateNote(panel: ListPanel, item: ListItem, index: number
   const existing = readValue(field);
   const text = mergeNote(existing, block);
   if (text === existing) {
-    await closeNote(field);
+    field.blur();
     return "unchanged";
   }
-  writeValue(field, text);
-  const done = await waitFor(() => buttonNear(field, DONE_LABEL), 2000);
-  if (!done) {
+  // Going over Google's limit could cut off the end of the person's text,
+  // and it would be saved like that.
+  if (field instanceof HTMLTextAreaElement && field.maxLength > 0 && text.length > field.maxLength) {
     field.blur();
-    return { problem: "filled its note, but found no Done button. Check that it saved." };
+    return { problem: `its note would be longer than Google allows (${field.maxLength} characters), so it was left alone` };
   }
-  press(done);
-  const saved = await waitFor(() => {
-    if (field.isConnected && deepActiveElement() === field) return false; // still editing
+  const save = await savedAfter(panel.root, () => writeValue(field, text));
+  field.blur();
+  if (save === "not started") return { problem: "filled its note, but didn't see Google save it. Check that it saved." };
+  if (save === "not finished") return { problem: "filled its note, but Google didn't finish saving it. Check that it saved." };
+  const kept = await waitFor(() => {
     const now = refreshPanel(panel);
     const fresh = now && findItem(now, item.name, index);
     return !!now && !!fresh && noteHas(now, fresh, block);
-  }, 5000);
-  return saved ? "updated" : { problem: "pressed Done, but the note on the page didn't change. Check that it saved." };
+  }, 2000);
+  return kept ? "updated" : { problem: "Google saved its note, but the note on the page isn't what was filled in. Check it." };
+}
+
+// Makes a change and waits for Google to save it. "Saved" can still be
+// showing from the note before, so it only counts after a "Saving…".
+async function savedAfter(root: HTMLElement, change: () => void): Promise<"saved" | "not started" | "not finished"> {
+  let started = false;
+  let finished = false;
+  const look = () => {
+    const line = saveLine(root);
+    if (line === "saving") started = true;
+    else if (line === "saved" && started) finished = true;
+  };
+  // "Saving…" shows for about half a second. Chrome slows down timers in
+  // background tabs to one a second, so a timer alone could miss it.
+  const watcher = new MutationObserver(look);
+  watcher.observe(root, { subtree: true, childList: true, characterData: true, attributes: true });
+  change();
+  await waitFor(() => started, 4000);
+  if (started) await waitFor(() => finished, 10_000);
+  watcher.disconnect();
+  return finished ? "saved" : started ? "not finished" : "not started";
+}
+
+// What the line at the bottom of the list says, if it is showing. Text in
+// buttons and text boxes is something else.
+function saveLine(root: HTMLElement): "saving" | "saved" | null {
+  const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let line: "saving" | "saved" | null = null;
+  while (texts.nextNode()) {
+    const text = SAVE_LINE.exec(texts.currentNode.nodeValue ?? "");
+    const el = texts.currentNode.parentElement;
+    if (!text || !el || el.closest(`${CLICKABLE}, ${TEXT_BOX}`) || !visible(el)) continue;
+    if (text[1].toLowerCase() === "saving") return "saving"; // wins over a "Saved" meant for screen readers
+    line = "saved";
+  }
+  return line;
 }
 
 async function openNote(panel: ListPanel, item: ListItem): Promise<HTMLElement | null> {
@@ -306,13 +347,6 @@ function openedEditor(panel: ListPanel, item: ListItem): HTMLElement | null {
     if (el.closest('[role="dialog"]') || range?.intersectsNode(el)) return el;
   }
   return null;
-}
-
-async function closeNote(field: HTMLElement) {
-  const cancel = buttonNear(field, CANCEL_LABEL);
-  if (cancel) press(cancel);
-  else field.blur();
-  await sleep(200);
 }
 
 // Whether the place's note on the page already holds `block`. Spaces and

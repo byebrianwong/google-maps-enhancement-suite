@@ -2,14 +2,14 @@
 // place that is open, and puts it into the place's note in your lists.
 //
 // With one of your lists open, "Update all notes in this list" goes through
-// every place in it: it fills in each note and presses Done, linking places
-// to the app on the way when the match is clear (bulk.ts, list-page.ts). The
-// popup's "Update all lists" opens each list you have opened before and does
-// the same there.
+// every place in it: it fills in each note, which Google saves by itself,
+// linking places to the app on the way when the match is clear (bulk.ts,
+// list-page.ts). The popup's "Update all lists" opens each list you have
+// opened before and does the same there.
 //
 // For a single place you can still do it by hand: click into the place's
-// note, press "Fill note" (or the keyboard shortcut), then press Done in
-// Google Maps. That way depends only on the field you are typing in.
+// note in your list, then press "Fill note" (or the keyboard shortcut).
+// That way depends only on the field you are typing in.
 //
 // "Add missing places" (add-to-list.ts, add-run.ts) saves each place of a
 // type to that type's Google Maps list, from each place's own page. It
@@ -318,7 +318,7 @@ function main() {
       return;
     }
     writeValue(target, next);
-    setStatus("Filled. Press Done in Google Maps to save it.");
+    setStatus("Filled. Google Maps saves it by itself.");
   }
 
   async function copy() {
@@ -785,7 +785,7 @@ function main() {
             }),
           ]),
           el("div", { class: "muted" }, [
-            "Fills in each place's note and presses Done for you. Places not linked to the app yet are opened once to link them.",
+            "Fills in each place's note. Google Maps saves each one by itself. Places not linked to the app yet are opened once to link them.",
           ]),
           type ? el("div", { class: "label" }, ["Add places"]) : null,
           type
@@ -873,7 +873,7 @@ function main() {
         button("Copy", copy),
       ]),
       el("div", { class: "muted" }, [
-        "In your Google Maps list, click this place's note, then press Fill note or Alt+Shift+M. Then press Done.",
+        "In your Google Maps list, click this place's note, then press Fill note or Alt+Shift+M. Google Maps saves it by itself.",
       ]),
     );
     if (targetType && !place.typeIds.includes(targetType.id)) {

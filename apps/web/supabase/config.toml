@@ -10,7 +10,7 @@
 #
 # The app's tables are made by Drizzle (apps/web/drizzle), not by Supabase
 # migrations, so supabase/migrations and seeding are off.
-project_id = "park-picker"
+project_id = "maps-enhancement-suite"
 
 [api]
 enabled = true
@@ -259,7 +259,7 @@ otp_expiry = 3600
 # The sign-in email, with a code as well as a link. The code is for the
 # home-screen app on a phone, where a link opens in the browser instead.
 [auth.email.template.magic_link]
-subject = "Sign in to Park Picker"
+subject = "Sign in to Maps Enhancement Suite"
 content_path = "./supabase/templates/magic_link.html"
 
 # Uncomment to customize email template

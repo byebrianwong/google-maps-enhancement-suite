@@ -35,7 +35,7 @@ export async function sendSignInEmail(rawEmail: string, rawNext: string): Promis
   const email = parsed.data;
   // Checked before Supabase sends anything, so the shared project doesn't
   // make accounts or send mail for people who can't use this app.
-  if (!isAllowedEmail(email)) return { ok: false, error: "This email can't sign in to Park Picker." };
+  if (!isAllowedEmail(email)) return { ok: false, error: "This email can't sign in to Maps Enhancement Suite." };
 
   const next = safeNext(rawNext);
   const supabase = await createSupabaseServerClient();
@@ -52,7 +52,7 @@ export async function verifySignInCode(rawEmail: string, rawCode: string): Promi
   const email = emailSchema.safeParse(rawEmail);
   const code = rawCode.replace(/\s+/g, "");
   if (!email.success || !/^\d{6,10}$/.test(code)) return { ok: false, error: "Enter the code from the email." };
-  if (!isAllowedEmail(email.data)) return { ok: false, error: "This email can't sign in to Park Picker." };
+  if (!isAllowedEmail(email.data)) return { ok: false, error: "This email can't sign in to Maps Enhancement Suite." };
 
   const supabase = await createSupabaseServerClient();
   const { error } = await supabase.auth.verifyOtp({ email: email.data, token: code, type: "email" });

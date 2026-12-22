@@ -4,9 +4,9 @@
   "version": "7",
   "dialect": "postgresql",
   "tables": {
-    "park_picker.criteria": {
+    "maps_enhancement_suite.criteria": {
       "name": "criteria",
-      "schema": "park_picker",
+      "schema": "maps_enhancement_suite",
       "columns": {
         "id": {
           "name": "id",
@@ -75,7 +75,7 @@
           "name": "criteria_type_id_place_types_id_fk",
           "tableFrom": "criteria",
           "tableTo": "place_types",
-          "schemaTo": "park_picker",
+          "schemaTo": "maps_enhancement_suite",
           "columnsFrom": [
             "type_id"
           ],
@@ -92,9 +92,9 @@
       "checkConstraints": {},
       "isRLSEnabled": true
     },
-    "park_picker.extension_tokens": {
+    "maps_enhancement_suite.extension_tokens": {
       "name": "extension_tokens",
-      "schema": "park_picker",
+      "schema": "maps_enhancement_suite",
       "columns": {
         "id": {
           "name": "id",
@@ -150,9 +150,9 @@
       "checkConstraints": {},
       "isRLSEnabled": true
     },
-    "park_picker.origins": {
+    "maps_enhancement_suite.origins": {
       "name": "origins",
-      "schema": "park_picker",
+      "schema": "maps_enhancement_suite",
       "columns": {
         "id": {
           "name": "id",
@@ -208,9 +208,9 @@
       "checkConstraints": {},
       "isRLSEnabled": true
     },
-    "park_picker.place_type_tags": {
+    "maps_enhancement_suite.place_type_tags": {
       "name": "place_type_tags",
-      "schema": "park_picker",
+      "schema": "maps_enhancement_suite",
       "columns": {
         "place_id": {
           "name": "place_id",
@@ -247,7 +247,7 @@
           "name": "place_type_tags_place_id_places_id_fk",
           "tableFrom": "place_type_tags",
           "tableTo": "places",
-          "schemaTo": "park_picker",
+          "schemaTo": "maps_enhancement_suite",
           "columnsFrom": [
             "place_id"
           ],
@@ -261,7 +261,7 @@
           "name": "place_type_tags_type_id_place_types_id_fk",
           "tableFrom": "place_type_tags",
           "tableTo": "place_types",
-          "schemaTo": "park_picker",
+          "schemaTo": "maps_enhancement_suite",
           "columnsFrom": [
             "type_id"
           ],
@@ -286,9 +286,9 @@
       "checkConstraints": {},
       "isRLSEnabled": true
     },
-    "park_picker.place_types": {
+    "maps_enhancement_suite.place_types": {
       "name": "place_types",
-      "schema": "park_picker",
+      "schema": "maps_enhancement_suite",
       "columns": {
         "id": {
           "name": "id",
@@ -343,9 +343,9 @@
       "checkConstraints": {},
       "isRLSEnabled": true
     },
-    "park_picker.places": {
+    "maps_enhancement_suite.places": {
       "name": "places",
-      "schema": "park_picker",
+      "schema": "maps_enhancement_suite",
       "columns": {
         "id": {
           "name": "id",
@@ -437,9 +437,9 @@
       "checkConstraints": {},
       "isRLSEnabled": true
     },
-    "park_picker.ratings": {
+    "maps_enhancement_suite.ratings": {
       "name": "ratings",
-      "schema": "park_picker",
+      "schema": "maps_enhancement_suite",
       "columns": {
         "place_id": {
           "name": "place_id",
@@ -489,7 +489,7 @@
           "name": "ratings_place_id_places_id_fk",
           "tableFrom": "ratings",
           "tableTo": "places",
-          "schemaTo": "park_picker",
+          "schemaTo": "maps_enhancement_suite",
           "columnsFrom": [
             "place_id"
           ],
@@ -503,7 +503,7 @@
           "name": "ratings_criterion_id_criteria_id_fk",
           "tableFrom": "ratings",
           "tableTo": "criteria",
-          "schemaTo": "park_picker",
+          "schemaTo": "maps_enhancement_suite",
           "columnsFrom": [
             "criterion_id"
           ],
@@ -528,9 +528,9 @@
       "checkConstraints": {},
       "isRLSEnabled": true
     },
-    "park_picker.settings": {
+    "maps_enhancement_suite.settings": {
       "name": "settings",
-      "schema": "park_picker",
+      "schema": "maps_enhancement_suite",
       "columns": {
         "key": {
           "name": "key",
@@ -553,9 +553,9 @@
       "checkConstraints": {},
       "isRLSEnabled": true
     },
-    "park_picker.travel_times": {
+    "maps_enhancement_suite.travel_times": {
       "name": "travel_times",
-      "schema": "park_picker",
+      "schema": "maps_enhancement_suite",
       "columns": {
         "origin_id": {
           "name": "origin_id",
@@ -622,7 +622,7 @@
           "name": "travel_times_origin_id_origins_id_fk",
           "tableFrom": "travel_times",
           "tableTo": "origins",
-          "schemaTo": "park_picker",
+          "schemaTo": "maps_enhancement_suite",
           "columnsFrom": [
             "origin_id"
           ],
@@ -636,7 +636,7 @@
           "name": "travel_times_place_id_places_id_fk",
           "tableFrom": "travel_times",
           "tableTo": "places",
-          "schemaTo": "park_picker",
+          "schemaTo": "maps_enhancement_suite",
           "columnsFrom": [
             "place_id"
           ],
@@ -662,9 +662,9 @@
       "checkConstraints": {},
       "isRLSEnabled": true
     },
-    "park_picker.visits": {
+    "maps_enhancement_suite.visits": {
       "name": "visits",
-      "schema": "park_picker",
+      "schema": "maps_enhancement_suite",
       "columns": {
         "id": {
           "name": "id",
@@ -740,7 +740,7 @@
           "name": "visits_place_id_places_id_fk",
           "tableFrom": "visits",
           "tableTo": "places",
-          "schemaTo": "park_picker",
+          "schemaTo": "maps_enhancement_suite",
           "columnsFrom": [
             "place_id"
           ],
@@ -754,7 +754,7 @@
           "name": "visits_type_id_place_types_id_fk",
           "tableFrom": "visits",
           "tableTo": "place_types",
-          "schemaTo": "park_picker",
+          "schemaTo": "maps_enhancement_suite",
           "columnsFrom": [
             "type_id"
           ],
@@ -774,7 +774,7 @@
   },
   "enums": {},
   "schemas": {
-    "park_picker": "park_picker"
+    "maps_enhancement_suite": "maps_enhancement_suite"
   },
   "sequences": {},
   "roles": {},

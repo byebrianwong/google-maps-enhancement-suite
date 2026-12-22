@@ -10,7 +10,7 @@ import { openDb } from "./open-db";
 // Supabase's transaction pooler (port 6543) can run these, but a direct or
 // session-mode connection (port 5432) is safer for schema changes. Set
 // DATABASE_MIGRATION_URL to one of those to use it here.
-const MIGRATIONS = { migrationsFolder: "./drizzle", migrationsSchema: "park_picker", migrationsTable: "__drizzle_migrations" };
+const MIGRATIONS = { migrationsFolder: "./drizzle", migrationsSchema: "maps_enhancement_suite", migrationsTable: "__drizzle_migrations" };
 
 async function main() {
   const opened = openDb();

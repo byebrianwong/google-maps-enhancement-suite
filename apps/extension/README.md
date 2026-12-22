@@ -8,7 +8,7 @@ time:
 ```
 🐕 🌕🌕🌕🌕🌗 4.5
 👶 🌕🌕🌕🌑🌑 3.0
-🌙 Park Picker · last visit Sep 25
+🌙 Maps Enhancement Suite · last visit Sep 25
 Your own note stays here, below the moons.
 ```
 
@@ -18,7 +18,7 @@ that type's score and each rating instead:
 ```
 🐕 🌕🌕🌕🌕🌗 4.5
 Grass quality 5/5 · Room to run 4/5
-🌙 Park Picker · last visit Sep 25
+🌙 Maps Enhancement Suite · last visit Sep 25
 ```
 
 What you rate, and how much each rating counts, is set per type in the web
@@ -61,7 +61,7 @@ rebuilds on every save.
 3. Press **Update all notes in this list**. Keep the tab in front until
    it's done. Chrome slows down background tabs.
 
-For each place in the list, the extension finds its place in Park Picker,
+For each place in the list, the extension finds its place in the web app,
 fills in the note and waits until Google Maps says it is saved. A note that
 already says the same is left alone, so running it again is quick. Places
 that aren't linked yet are opened once to read Google's id for them. They
@@ -125,10 +125,11 @@ sizes ("22 places"), which only the full menu shows.
 ### One place by hand
 
 1. Open a place in Google Maps.
-2. The panel finds the matching place in Park Picker.
+2. The panel finds the matching place in the web app.
    - **Link** connects them, the first time only. After that the match uses
      Google's place id.
-   - If the place is not in Park Picker, **Add to Park Picker** saves it.
+   - If the place is not in the web app yet, **Add to Maps Enhancement
+     Suite** saves it.
 3. Under **Note for**, pick the list you are working in. The panel shows the
    exact note it will write.
 4. Click into the place's note in your list. Press **Fill note**, or

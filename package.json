@@ -16,5 +16,5 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present"
   },
-  "description": "Personal additions to Google Maps: the Park Picker web app and the Enhancement Suite for Google Maps Chrome extension."
+  "description": "Personal additions to Google Maps: the Maps Enhancement Suite web app and its Chrome extension, Enhancement Suite for Google Maps."
 }

@@ -8,10 +8,10 @@ const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: { default: "Park Picker", template: "%s · Park Picker" },
-  description: "Which park should I go to right now?",
-  applicationName: "Park Picker",
-  appleWebApp: { capable: true, statusBarStyle: "default", title: "Park Picker" },
+  title: { default: "Maps Enhancement Suite", template: "%s · Maps Enhancement Suite" },
+  description: "Save places, rate them, and pick one to go to right now.",
+  applicationName: "Maps Enhancement Suite",
+  appleWebApp: { capable: true, statusBarStyle: "default", title: "Maps Suite" },
   icons: { icon: "/icons/icon.svg", apple: "/icons/apple-touch-icon.png" },
 };
 

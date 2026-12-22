@@ -9,7 +9,7 @@ import { moons } from "./moons";
 //
 //   🐕 🌕🌕🌕🌕🌗 4.4
 //   👶 🌕🌕🌕🌑🌑 3.0
-//   🌙 Park Picker · last visit Sep 25
+//   🌙 Maps Enhancement Suite · last visit Sep 25
 //   (your own notes, kept as they are)
 //
 // A note for one type's list (say, your "Dog parks" list) has that type's
@@ -17,7 +17,7 @@ import { moons } from "./moons";
 //
 //   🐕 🌕🌕🌕🌕🌗 4.4
 //   Grass quality 5/5 · Room to run 4/5
-//   🌙 Park Picker · last visit Sep 25
+//   🌙 Maps Enhancement Suite · last visit Sep 25
 //
 // Our part is recognised by its shape: zero or more score lines, each with
 // an optional ratings line, followed by the footer line. If the top of a
@@ -25,7 +25,12 @@ import { moons } from "./moons";
 // block is added above it. Notes written before the ratings line existed
 // have the same shape without it, so they are still recognised.
 
-export const NOTE_FOOTER_LABEL = "🌙 Park Picker";
+export const NOTE_FOOTER_LABEL = "🌙 Maps Enhancement Suite";
+
+// The app's name before December 2026. Notes written back then still end with
+// it, so it has to stay recognised. Never remove it: without it, updating one
+// of those notes would add a second block above the old one.
+const OLD_FOOTER_LABEL = "🌙 Park Picker";
 
 export type NoteRating = { label: string; value: number };
 
@@ -75,7 +80,7 @@ export function buildNote(input: NoteInput): string {
 const SCORE_LINE = String.raw`\S+ [🌕🌗🌑]{5} \d\.\d\s+`;
 const RATING = String.raw`[^\n🌙]+? [1-5]\/5`;
 const RATINGS_LINE = String.raw`(?:${RATING}(?: · ${RATING})*\s+)?`;
-const FOOTER = String.raw`🌙 Park Picker(?: · not rated yet)?(?: · last visit [A-Z][a-z]{2,3} \d{1,2})?(?=\s|$)`;
+const FOOTER = String.raw`(?:${NOTE_FOOTER_LABEL}|${OLD_FOOTER_LABEL})(?: · not rated yet)?(?: · last visit [A-Z][a-z]{2,3} \d{1,2})?(?=\s|$)`;
 const BLOCK = new RegExp(String.raw`^\s*(?:${SCORE_LINE}${RATINGS_LINE})*${FOOTER}`, "u");
 
 // Splits a note into our block and the person's own text.

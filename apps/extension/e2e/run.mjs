@@ -82,7 +82,7 @@ const env = {
 // app's makes the app's fail.
 async function connectDb(pg) {
   // The app always names the schema itself, so this doesn't affect it.
-  await pg.exec("set search_path to park_picker");
+  await pg.exec("set search_path to maps_enhancement_suite");
   return {
     async execute(query) {
       const { sql: text, args = [] } = typeof query === "string" ? { sql: query } : query;
@@ -271,8 +271,8 @@ try {
     args: [new Date(visitAt)],
   });
   const visitLabel = new Date(visitAt).toLocaleDateString("en-US", { month: "short", day: "numeric" });
-  const expectedBlock = `🐕 🌕🌕🌕🌕🌗 4.5\n👶 🌕🌕🌕🌑🌑 3.0\n🌙 Park Picker · last visit ${visitLabel}`;
-  const dogListBlock = `🐕 🌕🌕🌕🌕🌗 4.5\nGrass quality 5/5 · Room to run 4/5\n🌙 Park Picker · last visit ${visitLabel}`;
+  const expectedBlock = `🐕 🌕🌕🌕🌕🌗 4.5\n👶 🌕🌕🌕🌑🌑 3.0\n🌙 Maps Enhancement Suite · last visit ${visitLabel}`;
+  const dogListBlock = `🐕 🌕🌕🌕🌕🌗 4.5\nGrass quality 5/5 · Room to run 4/5\n🌙 Maps Enhancement Suite · last visit ${visitLabel}`;
 
   // 2. The web app on its own port.
   // In its own process group, so stopping it also stops the Next.js server
@@ -440,7 +440,7 @@ try {
 
   // 7. A place that is not in the app yet.
   await page.goto(CORONA, { waitUntil: "domcontentloaded" });
-  await panel.getByText("isn't in Park Picker yet").waitFor({ timeout: 20_000 });
+  await panel.getByText("isn't in Maps Enhancement Suite yet").waitFor({ timeout: 20_000 });
   await page.waitForTimeout(1500);
   await page.screenshot({ path: path.join(shots, "5-not-saved.png") });
   await panel.getByRole("button", { name: "👶 Baby park" }).click(); // leave only Dog park selected
@@ -461,7 +461,7 @@ try {
     };
   });
   await panel.getByRole("button", { name: "Reload ratings from the app" }).click();
-  await panel.getByRole("button", { name: "Add to Park Picker" }).click();
+  await panel.getByRole("button", { name: "Add to Maps Enhancement Suite" }).click();
   await panel.getByRole("button", { name: "Fill note" }).waitFor({ timeout: 10_000 });
   const heldWhenAdded = await worker.evaluate(() => self.heldAnswer);
   for (let i = 0; i < 50 && (await worker.evaluate(() => self.heldAnswer)) !== "sent"; i++) await page.waitForTimeout(100);
@@ -469,7 +469,7 @@ try {
   check(
     "a late reload doesn't bring back the Add button",
     heldWhenAdded === "held" &&
-      (await panel.getByRole("button", { name: "Add to Park Picker" }).count()) === 0 &&
+      (await panel.getByRole("button", { name: "Add to Maps Enhancement Suite" }).count()) === 0 &&
       (await panel.getByRole("button", { name: "Fill note" }).count()) === 1,
     `reload was ${heldWhenAdded} when the place was added`,
   );
@@ -478,7 +478,7 @@ try {
   const tags = await db.execute({ sql: "select type_id from place_type_tags where place_id = ?", args: [created?.id ?? ""] });
   check("Add uses the chosen types", tags.rows.map((r) => r.type_id).join(",") === "dog", tags.rows.map((r) => r.type_id).join(","));
   await panel.getByRole("button", { name: "👶 Baby park" }).click();
-  check("a list for a type the place doesn't have says so", (await panel.innerText()).includes("isn't a Baby park in Park Picker"));
+  check("a list for a type the place doesn't have says so", (await panel.innerText()).includes("isn't a Baby park in Maps Enhancement Suite"));
   await panel.getByRole("button", { name: "All types" }).click();
   await page.screenshot({ path: path.join(shots, "6-added.png") });
 
@@ -575,7 +575,7 @@ try {
     dogNotes["Mission Dolores Park"] === `${dogListBlock}\nBring water.`,
     JSON.stringify(dogNotes["Mission Dolores Park"]),
   );
-  check("an unrated place says so", dogNotes["Corona Heights Dog Run"] === "🌙 Park Picker · not rated yet", JSON.stringify(dogNotes["Corona Heights Dog Run"]));
+  check("an unrated place says so", dogNotes["Corona Heights Dog Run"] === "🌙 Maps Enhancement Suite · not rated yet", JSON.stringify(dogNotes["Corona Heights Dog Run"]));
   check("a place loaded by scrolling the list is updated too", "Duboce Park" in dogNotes);
   check("a place not in the app is left alone", !("Golden Gate Park" in dogNotes));
   const alamo = await placeRow(db, "id = 'p-alamo'", []);
@@ -583,7 +583,7 @@ try {
   check("and its note filled", dogNotes["Alamo Square"]?.startsWith("🐕 🌕") ?? false, JSON.stringify(dogNotes["Alamo Square"]));
   check(
     "the summary counts updated, linked and skipped places",
-    /4 updated, 1 skipped/.test(dogSummary) && dogSummary.includes("Golden Gate Park: not in Park Picker") && dogSummary.includes("Linked to the app: Alamo Square, Duboce Park"),
+    /4 updated, 1 skipped/.test(dogSummary) && dogSummary.includes("Golden Gate Park: not in Maps Enhancement Suite") && dogSummary.includes("Linked to the app: Alamo Square, Duboce Park"),
     dogSummary.replace(/\n/g, " | "),
   );
   const savesBefore = await fakeSaves("E2eDogParks");
@@ -608,7 +608,7 @@ try {
   const babyNotes = await fakeNotes("E2eBabyPark");
   check(
     "fills empty notes and notes with text in them",
-    babyNotes["Mission Dolores Park"]?.startsWith("👶 🌕🌕🌕🌑🌑 3.0\nStroller paths 3/5\n🌙 Park Picker") &&
+    babyNotes["Mission Dolores Park"]?.startsWith("👶 🌕🌕🌕🌑🌑 3.0\nStroller paths 3/5\n🌙 Maps Enhancement Suite") &&
       babyNotes["Lafayette Park"]?.startsWith("👶 🌕") &&
       babyNotes["Lafayette Park"]?.endsWith("\nShady benches by the playground.") &&
       babyNotes["Duboce Park"]?.startsWith("👶 🌕"),

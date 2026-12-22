@@ -66,7 +66,7 @@ if (!window.__mapsEnhancementSuiteLoaded) {
   main();
 }
 
-const COLLAPSED_KEY = "mapsEnhancementSuite.parkPicker.collapsed";
+const COLLAPSED_KEY = "mapsEnhancementSuite.panel.collapsed";
 const NOTE_TARGET_KEY = "noteTarget"; // in chrome.storage.local
 
 type Status = { text: string; tone: "ok" | "warn" };
@@ -621,12 +621,14 @@ function main() {
     appendStatus(body);
   }
 
+  // The count comes first: with a long count the header is too narrow for the
+  // whole name, and the end of the text is what gets cut off.
   function brandText(): string {
     const run = state.run;
-    if (run && run.total) return `🌙 Park Picker · ${run.done + 1}/${run.total}`;
+    if (run && run.total) return `🌙 ${run.done + 1}/${run.total} · Maps Enhancement Suite`;
     const turn = state.addTurn;
-    if (turn?.kind === "place") return `🌙 Park Picker · ${turn.position}/${turn.count}`;
-    return "🌙 Park Picker";
+    if (turn?.kind === "place") return `🌙 ${turn.position}/${turn.count} · Maps Enhancement Suite`;
+    return "🌙 Maps Enhancement Suite";
   }
 
   function renderAdding(body: HTMLElement) {
@@ -878,14 +880,14 @@ function main() {
     );
     if (targetType && !place.typeIds.includes(targetType.id)) {
       body.querySelector("pre.note")?.before(
-        el("div", { class: "status warn" }, [`${place.name} isn't a ${targetType.name} in Park Picker, so this note has no score.`]),
+        el("div", { class: "status warn" }, [`${place.name} isn't a ${targetType.name} in Maps Enhancement Suite, so this note has no score.`]),
       );
     }
   }
 
   function renderLikely(body: HTMLElement, place: ExtPlace, meters: number) {
     body.append(
-      el("div", {}, ["Looks like ", el("b", {}, [place.name]), ` in Park Picker, ${formatMeters(meters)} away.`]),
+      el("div", {}, ["Looks like ", el("b", {}, [place.name]), ` in Maps Enhancement Suite, ${formatMeters(meters)} away.`]),
       el("div", { class: "actions" }, [
         button("Link", () => link(place), { primary: true, disabled: state.busy }),
         button("Not this one", () => {
@@ -900,7 +902,7 @@ function main() {
     const ref = state.ref!;
     const types = state.data?.types ?? [];
     const selected = state.addTypeIds ?? types.map((t) => t.id);
-    body.append(el("div", {}, [el("b", {}, [ref.name]), " isn't in Park Picker yet."]));
+    body.append(el("div", {}, [el("b", {}, [ref.name]), " isn't in Maps Enhancement Suite yet."]));
     if (nearby.length > 0) {
       body.append(
         el("div", { class: "muted" }, ["Or link it to a place you already saved:"]),
@@ -929,7 +931,7 @@ function main() {
         }),
       ),
       el("div", { class: "actions" }, [
-        button("Add to Park Picker", create, { primary: true, disabled: state.busy || selected.length === 0 }),
+        button("Add to Maps Enhancement Suite", create, { primary: true, disabled: state.busy || selected.length === 0 }),
       ]),
     );
   }

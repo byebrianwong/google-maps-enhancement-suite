@@ -2,9 +2,9 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Park Picker",
-    short_name: "Parks",
-    description: "Which park should I go to right now?",
+    name: "Maps Enhancement Suite",
+    short_name: "Maps Suite",
+    description: "Save places, rate them, and pick one to go to right now.",
     start_url: "/",
     display: "standalone",
     background_color: "#f6f7f2",

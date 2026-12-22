@@ -26,7 +26,7 @@ export function Nav() {
       <header className="hidden md:flex items-center gap-6 px-6 h-14 border-b border-line bg-surface/80 backdrop-blur sticky top-0 z-30">
         <Link href="/" className="font-bold tracking-tight text-lg flex items-center gap-2">
           <span className="inline-grid place-items-center w-7 h-7 rounded-lg bg-accent text-white text-sm">🌳</span>
-          Park Picker
+          Maps Enhancement Suite
         </Link>
         <nav className="flex items-center gap-1 ml-4">
           {items.map((it) => {

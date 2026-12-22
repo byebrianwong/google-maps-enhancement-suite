@@ -13,7 +13,7 @@ export const PANEL_CSS = `
 }
 .panel.collapsed { width: auto; }
 .head { display: flex; align-items: center; gap: 6px; padding: 8px 8px 8px 12px; background: #eef1e8; }
-.brand { font-weight: 700; flex: 1; white-space: nowrap; }
+.brand { font-weight: 700; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .icon-btn { border: 0; background: transparent; cursor: pointer; font-size: 14px; padding: 2px 6px; border-radius: 8px; color: #4b5946; }
 .icon-btn:hover { background: #dfe4d7; }
 .body { padding: 10px 12px 12px; display: grid; gap: 8px; max-height: calc(100vh - 140px); overflow: auto; }

@@ -630,6 +630,54 @@ try {
     failSummary.replace(/\n/g, " | "),
   );
 
+  // 11c. A list opened while the app can't be reached gets its type once the
+  //      app answers. The type used last was a different one.
+  const pickedChip = () => panel.locator('button.chip[aria-pressed="true"]').innerText();
+  const chipBecomes = (text) =>
+    page
+      .waitForFunction(
+        (t) => document.getElementById("maps-enhancement-suite")?.shadowRoot?.querySelector('button.chip[aria-pressed="true"]')?.textContent === t,
+        text,
+        { timeout: 5_000 },
+      )
+      .catch(() => {});
+  const workingConfig = await worker.evaluate(async () => (await chrome.storage.local.get("config")).config);
+  await worker.evaluate(
+    (config) => chrome.storage.local.set({ config: { ...config, token: "wrong" }, noteTarget: "baby" }),
+    workingConfig,
+  );
+  await page.goto(DOG_LIST_URL, { waitUntil: "domcontentloaded" });
+  const tryAgain = panel.getByRole("button", { name: "Try again" });
+  await tryAgain.waitFor({ timeout: 20_000 });
+  await worker.evaluate((config) => chrome.storage.local.set({ config }), workingConfig);
+  await tryAgain.click();
+  await updateButton.waitFor({ timeout: 20_000 });
+  await chipBecomes("🐕 Dog parks");
+  check("picks the list's type when the app answers late", (await pickedChip()) === "🐕 Dog parks", await pickedChip());
+
+  // 11d. Another list opens in the same tab, without a page load. It has no
+  //      type, so the person picks one. Going back picks the first list's
+  //      type again. A choice made on a list stays while that list is open.
+  const renameList = (title) =>
+    page.evaluate((t) => {
+      document.querySelector("#list h1").textContent = t;
+    }, title);
+  await page.goto(DOG_LIST_URL, { waitUntil: "domcontentloaded" });
+  await updateButton.waitFor({ timeout: 20_000 });
+  await chipBecomes("🐕 Dog parks");
+  await renameList("Weekend ideas");
+  await panel.getByText('No type\'s Google Maps list is called "Weekend ideas"').waitFor({ timeout: 10_000 });
+  await panel.getByRole("button", { name: "👶 Baby park" }).click();
+  await chipBecomes("👶 Baby park");
+  await renameList("Dog parks");
+  await panel.getByText("📋 Dog parks").waitFor({ timeout: 10_000 });
+  await chipBecomes("🐕 Dog parks");
+  check("picks the list's type again after another list", (await pickedChip()) === "🐕 Dog parks", await pickedChip());
+  await panel.getByRole("button", { name: "All types" }).click();
+  await panel.getByRole("button", { name: "Reload ratings from the app" }).click();
+  await page.waitForTimeout(2500);
+  check("keeps the type the person picked for the open list", (await pickedChip()) === "All types", await pickedChip());
+
   // 12. Update all lists, from the popup: each remembered list in turn.
   await page.evaluate(() => localStorage.removeItem("fakeList:E2eDogParks"));
   const popup2 = await ctx.newPage();

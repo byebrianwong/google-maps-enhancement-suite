@@ -173,12 +173,12 @@ below it is kept. The panel refuses to fill Google's search box.
 ## Limits
 
 - Updating notes was tried on a signed-in Google Maps in December 2026, on
-  a private list with three places: filling empty notes, changing them,
-  keeping the person's own text, and a second run that changes nothing all
-  worked. That test ran the page code (`bulk.ts` and `list-page.ts`) in the
-  tab directly, not the whole extension. Not tried on a real list: the
-  panel, opening places to link them, and lists long enough to scroll. If
-  it can't find the notes, or skips places with a reason like "didn't see
+  a private list with three places. With the installed extension, opening
+  places to link them, filling empty notes, changing notes, and a second
+  run that changes nothing all worked. Keeping the person's own text worked
+  too, but that test ran the page code (`bulk.ts` and `list-page.ts`) in
+  the tab directly. Lists long enough to scroll have not been tried. If it
+  can't find the notes, or skips places with a reason like "didn't see
   Google save it", press **Copy page details** in the panel. It copies what
   the extension sees on the page (no class names or scripts) to paste into
   a bug report.

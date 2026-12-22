@@ -190,6 +190,8 @@ function main() {
     if (res.ok) {
       state.data = res.data;
       state.error = null;
+      // The list may have opened before its type could be looked up.
+      if (state.list && state.autoTargetFor !== state.list.title) pickListType();
     } else {
       state.error = res.error;
     }
@@ -346,15 +348,24 @@ function main() {
     if (changed) {
       state.summary = null;
       state.allSummaries = null;
-      if (found) onListOpened(found);
+      // A different list opened, so an earlier pick no longer counts.
+      if (found && found.title !== state.autoTargetFor) state.autoTargetFor = null;
+      if (found) {
+        if (state.data) pickListType();
+        else load(); // picks the type once the app has answered
+      }
     }
     if (changed || missing) render();
   }
 
-  async function onListOpened(list: ListPanel) {
-    if (!state.data) await load();
-    const type = typeForListTitle(list.title, state.data?.types ?? []);
-    if (!type || state.list?.title !== list.title) return;
+  // Picks the type that belongs to the open list. It does this once, until a
+  // different list opens, so a type the person picks by hand stays. It needs
+  // the types from the app. If the app can't be reached when the list opens,
+  // load() calls this when it next gets an answer.
+  function pickListType() {
+    const list = state.list;
+    const type = list && typeForListTitle(list.title, state.data?.types ?? []);
+    if (!list || !type) return;
     if (state.autoTargetFor !== list.title) {
       state.autoTargetFor = list.title;
       if (state.noteTarget !== type.id) setNoteTarget(type.id);
